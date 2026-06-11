@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Expense Splitter</title>
+    <style>
+        /* Reset mặc định trình duyệt */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+
+        /* Bọc toàn bộ nội dung vào giữa màn hình */
+        #login-page, #dashboard-page {
+            background: white;
+            border-radius: 12px;
+            padding: 32px;
+            width: 100%;
+            max-width: 480px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+            /* Thêm dòng này để chúng xếp chồng nhau */
+            position: absolute;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        #dashboard-page {
+            display: none;
+        }
+
+        h1 {
+            font-size: 24px;
+            color: #1a1a2e;
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        h2 {
+            font-size: 16px;
+            color: #444;
+            margin-bottom: 12px;
+        }
+
+        /* Mỗi section cách nhau */
+        div + div {
+            margin-top: 24px;
+            padding-top: 24px;
+            border-top: 1px solid #eee;
+        }
+
+        /* Ô input */
+        input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 10px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #6c63ff;
+        }
+
+        /* Nút bấm */
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #6c63ff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #574fd6;
+        }
+
+        /* Nút đăng xuất khác màu */
+        #btn-logout {
+            background-color: #ff4d4d;
+            margin-top: 24px;
+        }
+
+        #btn-logout:hover {
+            background-color: #cc0000;
+        }
+
+        /* Danh sách group và debt */
+        #group-list, #debt-list {
+            background: #f8f8f8;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 12px;
+            min-height: 60px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        #group-detail-page {
+            display: none;
+            background: white;
+            border-radius: 12px;
+            padding: 32px;
+            width: 100%;
+            max-width: 480px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+            position: absolute;
+            top: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- PHẦN LOGIN -->
+    <div id="login-page">
+        <h1>Expense Splitter</h1>
+        
+        <div>
+            <h2>Đăng nhập</h2>
+            <input type="text" id="username" placeholder="Tên đăng nhập">
+            <input type="password" id="password" placeholder="Mật khẩu">
+            <button id="btn-login">Đăng nhập</button>
+        </div>
+
+        <div>
+            <h2>Tạo tài khoản</h2>
+            <input type="text" id="new-username" placeholder="Tên đăng nhập">
+            <input type="password" id="new-password" placeholder="Mật khẩu">
+            <button id="btn-register">Đăng ký</button>
+        </div>
+    </div>
+
+    <!-- PHẦN DASHBOARD (sau khi login) -->
+    <div id="dashboard-page">
+        <h1>Xin chào, <span id="welcome-name"></span>!</h1>
+
+        <div>
+            <h2>Nhóm của bạn</h2>
+            <div id="group-list">
+                <!-- Danh sách group sẽ hiện ở đây -->
+            </div>
+            <input type="text" id="group-name" placeholder="Tên nhóm mới">
+            <button id="btn-create-group">Tạo nhóm</button>
+        </div>
+
+        <div>
+            <h2>Debts</h2>
+            <div id="debt-list">
+                <!-- Danh sách debt sẽ hiện ở đây -->
+            </div>
+        </div>
+
+        <button id="btn-logout">Đăng xuất</button>
+    </div>
+
+    <!-- TRANG CHI TIẾT GROUP -->
+    <div id="group-detail-page">
+        <button id="btn-back">← Quay lại</button>
+        <h1 id="group-detail-name"></h1>
+
+        <div>
+            <h2>Members</h2>
+            <div id="member-list"></div>
+            <input type="text" id="member-username" placeholder="Username của member">
+            <button id="btn-add-member">Thêm member</button>
+        </div>
+
+        <div>
+            <h2>Tạo expense</h2>
+            <input type="text"   id="expense-desc"   placeholder="Mô tả (vd: Tiền ăn)">
+            <input type="number" id="expense-amount" placeholder="Số tiền">
+            <input type="text"   id="expense-paidby" placeholder="Người trả (username)">
+            <input type="text"   id="expense-shared" placeholder="Chia cho ai (vd: alice,bob)">
+            <button id="btn-create-expense">Tạo expense</button>
+        </div>
+
+        <div>
+            <h2>Thanh toán nợ</h2>
+            <input type="text"   id="payment-from"   placeholder="Người trả (username)">
+            <input type="text"   id="payment-to"     placeholder="Trả cho ai (username)">
+            <input type="number" id="payment-amount" placeholder="Số tiền">
+            <button id="btn-create-payment">Thanh toán</button>
+        </div>
+
+        <div>
+            <h2>Debts</h2>
+            <div id="group-debt-list"></div>
+            <button id="btn-refresh-debts">Làm mới</button>
+        </div>
+    </div>
+
+    <script>
+        //biến
+        let currentToken = '';
+        let currentGroup = '';
+
+        // ── TIỆN ÍCH ─────────────────────────────────────────────
+        
+        function $(id) {
+            return document.getElementById(id);
+        }
+
+        function showPage(pageId) {
+            $('login-page').style.display = 'none';
+            $('dashboard-page').style.display = 'none';
+            $('group-detail-page').style.display = 'none'; // ← thêm dòng này
+            $(pageId).style.display = 'block';
+        }
+
+        async function callAPI(endpoint, method, data) {
+            const response = await fetch('http://localhost:8080' + endpoint, {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': currentToken  // gửi kèm token
+                },
+                body: data ? JSON.stringify(data) : undefined
+            });
+            return await response.json();
+        }
+
+        // Sau khi login thành công, lưu token lại
+        $('btn-login').addEventListener('click', async function() {
+            const username = $('username').value.trim();
+            const password = $('password').value.trim();
+
+            const result = await callAPI('/api/login', 'POST', {
+                username: username,
+                password: password
+            });
+
+            if (result.success) {
+                currentToken = result.token;  // lưu token
+                $('welcome-name').textContent = username;
+                showPage('dashboard-page');
+            } else {
+                alert('Sai tên đăng nhập hoặc mật khẩu!');
+            }
+        });
+
+        // ── ĐĂNG KÝ ──────────────────────────────────────────────
+        $('btn-register').addEventListener('click', async function() {
+            const username = $('new-username').value.trim();
+            const password = $('new-password').value.trim();
+
+            if (username === '' || password === '') {
+                alert('Vui lòng nhập đầy đủ thông tin!');
+                return;
+            }
+
+            // Gọi API C++ thay vì localStorage
+            const result = await callAPI('/api/register', 'POST', {
+                username: username,
+                password: password
+            });
+
+            if (result.success) {
+                alert('Đăng ký thành công! Hãy đăng nhập.');
+                $('new-username').value = '';
+                $('new-password').value = '';
+            } else {
+                alert('Lỗi: ' + result.error);
+            }
+        });
+
+        // ── ĐĂNG NHẬP ────────────────────────────────────────────
+        $('btn-login').addEventListener('click', async function() {
+            const username = $('username').value.trim();
+            const password = $('password').value.trim();
+
+            const result = await callAPI('/api/login', 'POST', {
+                username: username,
+                password: password
+            });
+
+            if (result.success) {
+                $('welcome-name').textContent = username;
+                showPage('dashboard-page');
+            } else {
+                alert('Sai tên đăng nhập hoặc mật khẩu!');
+            }
+        });
+
+        // ── ĐĂNG XUẤT ────────────────────────────────────────────
+        $('btn-logout').addEventListener('click', function() {
+            showPage('login-page');
+        });
+
+        // ── TẠO GROUP ────────────────────────────────────────────────
+        $('btn-create-group').addEventListener('click', async function() {
+            const groupName = $('group-name').value.trim();
+            if (groupName === '') {
+                alert('Vui lòng nhập tên nhóm!');
+                return;
+            }
+
+            const result = await callAPI('/api/groups', 'POST', {
+                groupName: groupName
+            });
+
+            if (result.success) {
+                $('group-name').value = '';
+                loadGroups(); // load lại danh sách
+            } else {
+                alert('Lỗi: ' + result.error);
+            }
+        });
+
+        // ── LOAD DANH SÁCH GROUP ──────────────────────────────────────
+        async function loadGroups() {
+            const result = await callAPI('/api/groups', 'GET', null);
+            if (!result.success) return;
+
+            const groupList = $('group-list');
+            groupList.innerHTML = ''; // xóa danh sách cũ
+
+            if (!result.groups) {
+                groupList.textContent = 'Chưa có nhóm nào.';
+                return;
+            }
+
+            result.groups.forEach(name => {
+                const item = document.createElement('div');
+                item.textContent = '👥 ' + name;
+                item.style.padding = '8px';
+                item.style.borderBottom = '1px solid #eee';
+                item.style.cursor = 'pointer'; // con trỏ thành hình bàn tay
+
+                // Bấm vào group → chuyển sang trang chi tiết
+                item.addEventListener('click', function() {
+                    currentGroup = name; // lưu group đang xem
+                    $('group-detail-name').textContent = name;
+                    showPage('group-detail-page');
+                    loadGroupDetail(name);
+                });
+
+                groupList.appendChild(item);
+            });
+        }
+
+        // Gọi loadGroups sau khi login thành công
+        $('btn-login').addEventListener('click', async function() {
+            const username = $('username').value.trim();
+            const password = $('password').value.trim();
+
+            const result = await callAPI('/api/login', 'POST', {
+                username: username,
+                password: password
+            });
+
+            if (result.success) {
+                currentToken = result.token;
+                $('welcome-name').textContent = username;
+                showPage('dashboard-page');
+                loadGroups(); // ← load groups ngay sau khi login
+            } else {
+                alert('Sai tên đăng nhập hoặc mật khẩu!');
+            }
+        });
+
+        $('btn-back').addEventListener('click', function() {
+            showPage('dashboard-page');
+        });
+
+        // ── LOAD CHI TIẾT GROUP ───────────────────────────────────────
+        async function loadGroupDetail(groupName) {
+            // Load members
+            const result = await callAPI('/api/groups/' + groupName + '/members', 'GET', null);
+            if (result.success) {
+                const memberList = $('member-list');
+                memberList.innerHTML = '';
+                if (!result.members || result.members.length === 0) {
+                    memberList.textContent = 'Chưa có member nào.';
+                } else {
+                    result.members.forEach(name => {
+                        const item = document.createElement('div');
+                        item.textContent = '👤 ' + name;
+                        item.style.padding = '6px';
+                        memberList.appendChild(item);
+                    });
+                }
+            }
+
+            // Load debts
+            loadDebts(groupName);
+        }
+
+        // ── LOAD DEBTS ────────────────────────────────────────────────
+        async function loadDebts(groupName) {
+            const result = await callAPI('/api/groups/' + groupName + '/debts', 'GET', null);
+            const debtList = $('group-debt-list');
+            debtList.innerHTML = '';
+
+            if (!result.success || !result.debts || result.debts.length === 0) {
+                debtList.textContent = 'Không có debt nào.';
+                return;
+            }
+
+            result.debts.forEach(debt => {
+                const item = document.createElement('div');
+                item.textContent = debt.from + ' nợ ' + debt.to + ': $' + debt.amount;
+                item.style.padding = '6px';
+                item.style.color = '#e74c3c';
+                debtList.appendChild(item);
+            });
+        }
+
+        // ── THÊM MEMBER ───────────────────────────────────────────────
+        $('btn-add-member').addEventListener('click', async function() {
+            const memberUsername = $('member-username').value.trim();
+            if (memberUsername === '') {
+                alert('Vui lòng nhập username!');
+                return;
+            }
+
+            const result = await callAPI('/api/groups/' + currentGroup + '/members', 'POST', {
+                username: memberUsername
+            });
+
+            if (result.success) {
+                $('member-username').value = '';
+                loadGroupDetail(currentGroup); // load lại
+            } else {
+                alert('Lỗi: ' + result.error);
+            }
+        });
+
+        // ── TẠO EXPENSE ───────────────────────────────────────────────
+        $('btn-create-expense').addEventListener('click', async function() {
+            const desc     = $('expense-desc').value.trim();
+            const amount   = parseFloat($('expense-amount').value);
+            const paidBy   = $('expense-paidby').value.trim();
+            const sharedRaw = $('expense-shared').value.trim();
+
+            if (!desc || !amount || !paidBy || !sharedRaw) {
+                alert('Vui lòng nhập đầy đủ thông tin!');
+                return;
+            }
+
+            // "alice,bob,charlie" → ["alice", "bob", "charlie"]
+            const sharedBy = sharedRaw.split(',').map(s => s.trim());
+
+            const result = await callAPI('/api/groups/' + currentGroup + '/expenses', 'POST', {
+                description: desc,
+                amount: amount,
+                paidBy: paidBy,
+                sharedBy: sharedBy
+            });
+
+            if (result.success) {
+                $('expense-desc').value = '';
+                $('expense-amount').value = '';
+                $('expense-paidby').value = '';
+                $('expense-shared').value = '';
+                loadDebts(currentGroup); // cập nhật debts
+                alert('Tạo expense thành công!');
+            } else {
+                alert('Lỗi: ' + result.error);
+            }
+        });
+        // ── THANH TOÁN NỢ ────────────────────────────────────────────
+        $('btn-create-payment').addEventListener('click', async function() {
+            const paidBy = $('payment-from').value.trim();
+            const paidTo = $('payment-to').value.trim();
+            const amount = parseFloat($('payment-amount').value);
+
+            if (!paidBy || !paidTo || !amount) {
+                alert('Vui lòng nhập đầy đủ!');
+                return;
+            }
+
+            const result = await callAPI('/api/groups/' + currentGroup + '/payments', 'POST', {
+                paidBy: paidBy,
+                paidTo: paidTo,
+                amount: amount
+            });
+
+            if (result.success) {
+                $('payment-from').value = '';
+                $('payment-to').value   = '';
+                $('payment-amount').value = '';
+                loadDebts(currentGroup); // cập nhật debts sau khi thanh toán
+                alert('Thanh toán thành công!');
+            } else {
+                alert('Lỗi: ' + result.error);
+            }
+        });
+
+        // ── NÚT LÀM MỚI DEBTS ────────────────────────────────────────
+        $('btn-refresh-debts').addEventListener('click', function() {
+            loadDebts(currentGroup);
+        });
+    </script>
+
+</body>
+</html>
