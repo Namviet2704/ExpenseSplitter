@@ -1,0 +1,17 @@
+# Build output
+*.exe
+*.o
+*.obj
+*.pdb
+*.ilk
+
+# Database (chứa dữ liệu thật, không nên public)
+*.db
+*.db-journal
+
+# VSCode workspace-specific (giữ tasks.json/launch.json nếu muốn share cấu hình build)
+.vscode/ipch/
+
+# OS
+Thumbs.db
+.DS_Store

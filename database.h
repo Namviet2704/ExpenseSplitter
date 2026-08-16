@@ -2,6 +2,9 @@
 #include "sqlite3.h"
 #include <string>
 #include <iostream>
+#include <vector>
+#include <map>
+#include <tuple>
 
 #include "user.h"
 #include "group.h"
@@ -14,6 +17,17 @@ private:
     sqlite3* db;  // "cánh cửa" vào file .db
 
 public:
+    // Một dòng lịch sử chi tiêu, dùng để trả về cho API /expenses (GET)
+    struct ExpenseRecord {
+        int id;
+        std::string description;
+        double amount;
+        std::string paidBy;
+        std::string category;
+        std::string createdAt;
+        std::vector<std::string> sharedBy;
+    };
+
     // Mở file database (tạo mới nếu chưa có)
     DatabaseManager(const std::string& path) {
         int result = sqlite3_open(path.c_str(), &db);
@@ -23,6 +37,7 @@ public:
         } else {
             std::cout << "Database mở thành công!" << std::endl;
             createTables();
+            migrateExpenseColumns();
         }
     }
 
@@ -33,8 +48,6 @@ public:
 
     // ── SAVE USER ─────────────────────────────────────────────────
     void saveUser(User* user) {
-        // INSERT OR IGNORE = nếu username đã tồn tại thì bỏ qua
-        // không báo lỗi, tránh trùng lặp
         std::string sql = "INSERT OR IGNORE INTO users (username, password) VALUES ('"
             + user->getUserName() + "', '"
             + user->getPassword() + "');";
@@ -48,24 +61,19 @@ public:
 
     // ── LOAD USERS ────────────────────────────────────────────────
     void loadUsers(User** &users, int &userCount) {
-        // Bước 1: "dịch" câu SQL, chưa chạy
         sqlite3_stmt* stmt;
         sqlite3_prepare_v2(db, "SELECT username, password FROM users;", -1, &stmt, nullptr);
 
-        // Dùng vector tạm để không cần biết trước số lượng
         std::vector<std::pair<std::string, std::string>> rows;
 
-        // Bước 2: sqlite3_step() = lấy từng hàng một, như iterator
         while (sqlite3_step(stmt) == SQLITE_ROW) {
-            std::string username = (char*)sqlite3_column_text(stmt, 0); // cột 0
-            std::string password = (char*)sqlite3_column_text(stmt, 1); // cột 1
+            std::string username = (char*)sqlite3_column_text(stmt, 0);
+            std::string password = (char*)sqlite3_column_text(stmt, 1);
             rows.push_back({username, password});
         }
 
-        // Bước 3: giải phóng stmt sau khi dùng xong
         sqlite3_finalize(stmt);
 
-        // Chuyển từ vector sang mảng như code cũ của bạn
         userCount = rows.size();
         users = new User*[userCount];
         for (int i = 0; i < userCount; i++)
@@ -74,16 +82,13 @@ public:
 
     // ── SAVE GROUP ────────────────────────────────────────────────
     void saveGroup(Group* group) {
-        // 1. Lưu group, lấy id vừa tạo
         std::string sql = "INSERT OR IGNORE INTO groups (group_name) VALUES ('"
             + group->getGroupName() + "');";
         char* errMsg = nullptr;
         sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg);
-        
-        // Lấy id của group vừa insert
+
         int groupId = (int)sqlite3_last_insert_rowid(db);
 
-        // 2. Lưu members
         for (int i = 0; i < group->getMemberCount(); i++) {
             sql = "INSERT OR IGNORE INTO group_members VALUES ("
                 + std::to_string(groupId) + ", '"
@@ -94,7 +99,6 @@ public:
 
     // ── LOAD GROUPS ───────────────────────────────────────────────
     void loadGroups(Group** &groups, int &groupCount, User** users, int userCount) {
-        // Helper: tìm User* từ username
         auto findUser = [&](const std::string& name) -> User* {
             for (int i = 0; i < userCount; i++)
                 if (users[i]->getUserName() == name) return users[i];
@@ -103,7 +107,6 @@ public:
 
         sqlite3_stmt* stmt;
 
-        // 1. Load tất cả groups
         sqlite3_prepare_v2(db, "SELECT id, group_name FROM groups;", -1, &stmt, nullptr);
         std::vector<std::pair<int, std::string>> groupRows;
         while (sqlite3_step(stmt) == SQLITE_ROW)
@@ -117,8 +120,7 @@ public:
         for (int i = 0; i < groupCount; i++) {
             int gid = groupRows[i].first;
             groups[i] = new Group(groupRows[i].second);
-            
-            // 2. Load members của group này
+
             std::string sql = "SELECT username FROM group_members WHERE group_id="
                             + std::to_string(gid) + ";";
             sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
@@ -128,12 +130,10 @@ public:
             }
             sqlite3_finalize(stmt);
 
-            // 3. Load expenses của group này
             sql = "SELECT id, description, amount, paid_by FROM expenses WHERE group_id="
                 + std::to_string(gid) + ";";
             sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
 
-            // Sửa lại tuple — bỏ int cuối
             std::vector<std::tuple<int, std::string, double, std::string>> expRows;
             while (sqlite3_step(stmt) == SQLITE_ROW)
                 expRows.push_back({sqlite3_column_int(stmt, 0),
@@ -142,7 +142,6 @@ public:
                                 (char*)sqlite3_column_text(stmt, 3)});
             sqlite3_finalize(stmt);
 
-            // Sửa lại vòng lặp — bỏ sharedByCount
             for (auto& [eid, desc, amt, paidByName] : expRows) {
                 User* paidBy = findUser(paidByName);
                 sql = "SELECT username FROM expense_participants WHERE expense_id="
@@ -155,7 +154,6 @@ public:
                 }
                 sqlite3_finalize(stmt);
 
-                // shared.size() thay cho sharedByCount
                 User** sharedArr = new User*[shared.size()];
                 for (int k = 0; k < (int)shared.size(); k++)
                     sharedArr[k] = shared[k];
@@ -165,7 +163,6 @@ public:
                 );
             }
 
-            // 4. Load payments của group này
             sql = "SELECT paid_by, paid_to, amount FROM payments WHERE group_id="
                 + std::to_string(gid) + ";";
             sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
@@ -214,20 +211,22 @@ public:
         sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
     }
 
+    // Vẫn giữ lại bản tra theo tên (dùng nội bộ, ví dụ createGroup) —
+    // nhưng các route API giờ không dùng hàm này nữa để tránh lỗi encode
+    // URL với tên có dấu/khoảng trắng.
     int getGroupId(const std::string& groupName, const std::string& username = "") {
         sqlite3_stmt* stmt;
         std::string sql;
-        
+
         if (username.empty()) {
             sql = "SELECT id FROM groups WHERE group_name='" + groupName + "';";
         } else {
-            // Chỉ lấy group mà user này là member
             sql = R"(
                 SELECT g.id FROM groups g
                 JOIN group_members gm ON g.id = gm.group_id
                 WHERE g.group_name=')" + groupName + "' AND gm.username='" + username + "';";
         }
-        
+
         sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
         int id = -1;
         if (sqlite3_step(stmt) == SQLITE_ROW)
@@ -254,46 +253,49 @@ public:
         return success;
     }
 
-    // Tạo group mới và thêm user vào làm member
-    void createGroup(const std::string& groupName, const std::string& username) {
-        // Insert group
+    // Tạo group, trả về id vừa tạo (frontend dùng id này cho mọi thao tác
+    // tiếp theo, không dùng tên group nữa)
+    int createGroup(const std::string& groupName, const std::string& username) {
         std::string sql = "INSERT INTO groups (group_name) VALUES ('" + groupName + "');";
         sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
 
-        // Lấy id vừa tạo
         int groupId = (int)sqlite3_last_insert_rowid(db);
 
-        // Thêm user vào group
         sql = "INSERT OR IGNORE INTO group_members VALUES ("
             + std::to_string(groupId) + ", '" + username + "');";
         sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+
+        return groupId;
     }
 
-    // Lấy danh sách tên group của 1 user
-    std::vector<std::string> getGroupsByUser(const std::string& username) {
+    // Trả về danh sách (id, tên) group của user — id dùng để gọi các API
+    // khác, tên chỉ để hiển thị
+    std::vector<std::pair<int, std::string>> getGroupsByUser(const std::string& username) {
         sqlite3_stmt* stmt;
         std::string sql = R"(
-            SELECT g.group_name 
+            SELECT g.id, g.group_name
             FROM groups g
             JOIN group_members gm ON g.id = gm.group_id
             WHERE gm.username = ')" + username + "';";
 
         sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
 
-        std::vector<std::string> groups;
+        std::vector<std::pair<int, std::string>> groups;
         while (sqlite3_step(stmt) == SQLITE_ROW)
-            groups.push_back((char*)sqlite3_column_text(stmt, 0));
+            groups.push_back({sqlite3_column_int(stmt, 0),
+                             (char*)sqlite3_column_text(stmt, 1)});
         sqlite3_finalize(stmt);
         return groups;
     }
 
-    // Lấy members của group
-    std::vector<std::string> getMembersByGroup(const std::string& groupName) {
+    // ── Các hàm dưới đây nhận groupId (int) thay vì tên group ────────
+    // An toàn tuyệt đối với tên group có dấu/khoảng trắng, vì id không
+    // bao giờ cần encode URL.
+
+    std::vector<std::string> getMembersByGroup(int groupId) {
         sqlite3_stmt* stmt;
-        std::string sql = R"(
-            SELECT gm.username FROM group_members gm
-            JOIN groups g ON g.id = gm.group_id
-            WHERE g.group_name = ')" + groupName + "';";
+        std::string sql = "SELECT username FROM group_members WHERE group_id="
+            + std::to_string(groupId) + ";";
         sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
         std::vector<std::string> members;
         while (sqlite3_step(stmt) == SQLITE_ROW)
@@ -302,9 +304,17 @@ public:
         return members;
     }
 
-    // Thêm member vào group
-    bool addMemberToGroup(const std::string& groupName, const std::string& username) {
-        // Kiểm tra user tồn tại không
+    bool isMemberOfGroup(int groupId, const std::string& username) {
+        sqlite3_stmt* stmt;
+        std::string sql = "SELECT 1 FROM group_members WHERE group_id="
+            + std::to_string(groupId) + " AND username='" + username + "';";
+        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+        bool exists = (sqlite3_step(stmt) == SQLITE_ROW);
+        sqlite3_finalize(stmt);
+        return exists;
+    }
+
+    bool addMemberToGroup(int groupId, const std::string& username) {
         sqlite3_stmt* stmt;
         std::string sql = "SELECT id FROM users WHERE username='" + username + "';";
         sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
@@ -312,29 +322,25 @@ public:
         sqlite3_finalize(stmt);
         if (!userExists) return false;
 
-        // Lấy group id
-        int groupId = getGroupId(groupName);
-        if (groupId == -1) return false;
-
-        // Thêm vào group_members
         sql = "INSERT OR IGNORE INTO group_members VALUES ("
             + std::to_string(groupId) + ", '" + username + "');";
         sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
         return true;
     }
 
-    // Tạo expense
-    void createExpense(const std::string& groupName, const std::string& desc,
+    // Tạo expense — nhận groupId trực tiếp, có thêm category (mặc định "Khác")
+    void createExpense(int groupId, const std::string& desc,
                     double amount, const std::string& paidBy,
-                    const std::vector<std::string>& sharedBy) {
-        int groupId = getGroupId(groupName);
-        if (groupId == -1) return;
+                    const std::vector<std::string>& sharedBy,
+                    const std::string& category = "Khác") {
+        std::string safeCategory = category.empty() ? "Khác" : category;
 
-        std::string sql = "INSERT INTO expenses (group_id, description, amount, paid_by) VALUES ("
+        std::string sql = "INSERT INTO expenses (group_id, description, amount, paid_by, category) VALUES ("
             + std::to_string(groupId) + ", '"
             + desc + "', "
             + std::to_string(amount) + ", '"
-            + paidBy + "');";
+            + paidBy + "', '"
+            + safeCategory + "');";
         sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
 
         int expId = (int)sqlite3_last_insert_rowid(db);
@@ -345,12 +351,8 @@ public:
         }
     }
 
-    // Tạo payment
-    void createPayment(const std::string& groupName, const std::string& paidBy,
+    void createPayment(int groupId, const std::string& paidBy,
                     const std::string& paidTo, double amount) {
-        int groupId = getGroupId(groupName);
-        if (groupId == -1) return;
-
         const char* sql = "INSERT INTO payments (group_id, paid_by, paid_to, amount) VALUES (?,?,?,?);";
         sqlite3_stmt* stmt;
         sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
@@ -363,11 +365,9 @@ public:
     }
 
     // Tính và lấy debts của group
-    std::vector<std::tuple<std::string,std::string,double>> getDebtsByGroup(const std::string& groupName) {
-        int groupId = getGroupId(groupName);
-        std::map<std::string, double> balance; // username → số dư
+    std::vector<std::tuple<std::string,std::string,double>> getDebtsByGroup(int groupId) {
+        std::map<std::string, double> balance;
 
-        // Tính balance từ expenses
         sqlite3_stmt* stmt;
         std::string sql = "SELECT id, amount, paid_by FROM expenses WHERE group_id="
             + std::to_string(groupId) + ";";
@@ -378,7 +378,6 @@ public:
             double amount  = sqlite3_column_double(stmt, 1);
             std::string paidBy = (char*)sqlite3_column_text(stmt, 2);
 
-            // Lấy số người chia
             sqlite3_stmt* stmt2;
             std::string sql2 = "SELECT username FROM expense_participants WHERE expense_id="
                 + std::to_string(expId) + ";";
@@ -391,15 +390,12 @@ public:
             if (participants.empty()) continue;
             double share = amount / participants.size();
 
-            // Người trả được cộng tiền
             balance[paidBy] += amount;
-            // Người chia bị trừ tiền
             for (auto& u : participants)
                 balance[u] -= share;
         }
         sqlite3_finalize(stmt);
 
-        // Tính balance từ payments
         sql = "SELECT paid_by, paid_to, amount FROM payments WHERE group_id="
             + std::to_string(groupId) + ";";
         sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
@@ -407,13 +403,11 @@ public:
             std::string paidBy = (char*)sqlite3_column_text(stmt, 0);
             std::string paidTo = (char*)sqlite3_column_text(stmt, 1);
             double amt         = sqlite3_column_double(stmt, 2);
-            balance[paidBy] += amt; // người trả giảm nợ
-            balance[paidTo] -= amt; // người nhận giảm credit
+            balance[paidBy] += amt;
+            balance[paidTo] -= amt;
         }
         sqlite3_finalize(stmt);
 
-        // Tính debts từ balance
-        // Người có balance âm → nợ người có balance dương
         std::vector<std::tuple<std::string,std::string,double>> debts;
         std::vector<std::pair<std::string,double>> pos, neg;
         for (auto& [u, b] : balance) {
@@ -434,11 +428,92 @@ public:
         return debts;
     }
 
+    // ── LỊCH SỬ CHI TIÊU (cho tab Thống kê) ─────────────────────────
+    std::vector<ExpenseRecord> getExpenseHistory(int groupId) {
+        std::vector<ExpenseRecord> records;
+
+        sqlite3_stmt* stmt;
+        std::string sql = "SELECT id, description, amount, paid_by, category, created_at "
+                        "FROM expenses WHERE group_id=" + std::to_string(groupId) +
+                        " ORDER BY id DESC;";
+        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            ExpenseRecord r;
+            r.id          = sqlite3_column_int(stmt, 0);
+            r.description = (char*)sqlite3_column_text(stmt, 1);
+            r.amount      = sqlite3_column_double(stmt, 2);
+            r.paidBy      = (char*)sqlite3_column_text(stmt, 3);
+
+            const unsigned char* cat = sqlite3_column_text(stmt, 4);
+            r.category = cat ? std::string((char*)cat) : "Khác";
+
+            const unsigned char* dt = sqlite3_column_text(stmt, 5);
+            r.createdAt = dt ? std::string((char*)dt) : "";
+
+            records.push_back(r);
+        }
+        sqlite3_finalize(stmt);
+
+        for (auto& r : records) {
+            sqlite3_stmt* stmt2;
+            std::string sql2 = "SELECT username FROM expense_participants WHERE expense_id="
+                + std::to_string(r.id) + ";";
+            sqlite3_prepare_v2(db, sql2.c_str(), -1, &stmt2, nullptr);
+            while (sqlite3_step(stmt2) == SQLITE_ROW)
+                r.sharedBy.push_back((char*)sqlite3_column_text(stmt2, 0));
+            sqlite3_finalize(stmt2);
+        }
+
+        return records;
+    }
+
 
 private:
+    bool columnExists(const std::string& table, const std::string& column) {
+        sqlite3_stmt* stmt;
+        std::string sql = "PRAGMA table_info(" + table + ");";
+        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+        bool found = false;
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            std::string colName = (char*)sqlite3_column_text(stmt, 1);
+            if (colName == column) { found = true; break; }
+        }
+        sqlite3_finalize(stmt);
+        return found;
+    }
+
+    void migrateExpenseColumns() {
+        char* errMsg = nullptr;
+
+        if (!columnExists("expenses", "category")) {
+            errMsg = nullptr;
+            int rc = sqlite3_exec(db,
+                "ALTER TABLE expenses ADD COLUMN category TEXT DEFAULT 'Khác';",
+                nullptr, nullptr, &errMsg);
+            if (rc == SQLITE_OK) {
+                std::cout << "Đã thêm cột 'category' vào bảng expenses." << std::endl;
+            } else {
+                std::cerr << "LỖI khi thêm cột 'category': " << (errMsg ? errMsg : "?") << std::endl;
+                sqlite3_free(errMsg);
+            }
+        }
+
+        if (!columnExists("expenses", "created_at")) {
+            errMsg = nullptr;
+            int rc = sqlite3_exec(db,
+                "ALTER TABLE expenses ADD COLUMN created_at TEXT DEFAULT '';",
+                nullptr, nullptr, &errMsg);
+            if (rc == SQLITE_OK) {
+                std::cout << "Đã thêm cột 'created_at' vào bảng expenses." << std::endl;
+            } else {
+                std::cerr << "LỖI khi thêm cột 'created_at': " << (errMsg ? errMsg : "?") << std::endl;
+                sqlite3_free(errMsg);
+            }
+        }
+    }
+
     void createTables() {
-        // Câu SQL tạo bảng — IF NOT EXISTS nghĩa là
-        // "chỉ tạo nếu chưa có, không báo lỗi nếu đã tồn tại"
         const char* sql = R"(
             CREATE TABLE IF NOT EXISTS users (
                 id       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -459,7 +534,9 @@ private:
                 group_id    INTEGER,
                 description TEXT,
                 amount      REAL,
-                paid_by     TEXT
+                paid_by     TEXT,
+                category    TEXT DEFAULT 'Khác',
+                created_at  TEXT DEFAULT CURRENT_TIMESTAMP
             );
             CREATE TABLE IF NOT EXISTS expense_participants (
                 expense_id INTEGER,
@@ -479,7 +556,7 @@ private:
         int result = sqlite3_exec(db, sql, nullptr, nullptr, &errMsg);
         if (result != SQLITE_OK) {
             std::cerr << "Lỗi tạo bảng: " << errMsg << std::endl;
-            sqlite3_free(errMsg);  // bắt buộc phải free sau khi dùng
+            sqlite3_free(errMsg);
         } else {
             std::cout << "Các bảng đã sẵn sàng!" << std::endl;
         }

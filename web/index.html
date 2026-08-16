@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Splitter — Sổ ghi nợ</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+    --desk: #C9C3AF;
+    --paper: #F3F1E7;
+    --paper-2: #EAE7D9;
+    --ink: #1B2A4A;
+    --ink-soft: #5B6577;
+    --rule: #C7C2AE;
+    --green: #2F6F5E;
+    --green-bg: #E3ECE7;
+    --red: #B0463A;
+    --red-bg: #F3E4E0;
+    --gold: #B98A22;
+    --purple: #6B5B95;
+    --khaki: #8A8272;
+    --shadow: 0 18px 40px -12px rgba(27,42,74,0.35);
+    --font-display: 'Space Mono', monospace;
+    --font-body: 'IBM Plex Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+}
+
+*{ margin:0; padding:0; box-sizing:border-box; }
+
+body{
+    min-height:100vh;
+    font-family: var(--font-body);
+    color: var(--ink);
+    background:
+        repeating-linear-gradient(45deg, rgba(0,0,0,0.025) 0 2px, transparent 2px 14px),
+        var(--desk);
+    display:flex;
+    justify-content:center;
+    padding: clamp(20px, 5vw, 56px) 16px 80px;
+}
+
+.page{ display:none; width:100%; max-width: 620px; }
+.page.active{ display:block; animation: rise 380ms ease both; }
+
+@keyframes rise{
+    from{ opacity:0; transform: translateY(14px); }
+    to{ opacity:1; transform: translateY(0); }
+}
+
+.receipt{ background: var(--paper); box-shadow: var(--shadow); position: relative; }
+
+.receipt::before, .receipt::after{
+    content:"";
+    display:block;
+    height:14px;
+    background-image:
+        linear-gradient(-45deg, var(--desk) 7px, transparent 0),
+        linear-gradient(45deg, var(--desk) 7px, transparent 0);
+    background-position: bottom left;
+    background-repeat: repeat-x;
+    background-size: 14px 14px;
+}
+.receipt::after{ transform: scaleY(-1); }
+
+.receipt-inner{ padding: 32px 44px 38px; }
+
+.letterhead{
+    text-align:center;
+    padding-bottom: 18px;
+    margin-bottom: 22px;
+    border-bottom: 2px solid var(--ink);
+    position: relative;
+}
+.letterhead::after{
+    content:"";
+    position:absolute;
+    left:0; right:0; bottom:-6px;
+    height:2px;
+    background: var(--ink);
+}
+.letterhead h1{
+    font-family: var(--font-display);
+    font-size: 22px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+.letterhead .tagline{
+    margin-top:6px;
+    font-size:12px;
+    color: var(--ink-soft);
+    letter-spacing: 0.5px;
+}
+.letterhead .meta{
+    margin-top:10px;
+    font-family: var(--font-mono);
+    font-size:11px;
+    color: var(--ink-soft);
+    display:flex;
+    justify-content:space-between;
+}
+
+.section{ padding: 20px 0; border-bottom: 1.5px dashed var(--rule); }
+.section:last-child{ border-bottom:none; padding-bottom:0; }
+.section .eyebrow{
+    font-family: var(--font-mono);
+    font-size:11px;
+    letter-spacing: 1.5px;
+    color: var(--ink-soft);
+    margin-bottom: 12px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    text-transform: uppercase;
+}
+.section .eyebrow::after{
+    content:"";
+    flex:1;
+    border-bottom: 1px dotted var(--rule);
+}
+
+label.field{
+    display:block;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
+    margin-top: 12px;
+}
+label.field:first-child{ margin-top:0; }
+
+input, select{
+    width:100%;
+    background: var(--paper-2);
+    border: 1.5px solid var(--rule);
+    padding: 10px 12px;
+    font-family: var(--font-body);
+    font-size: 14px;
+    color: var(--ink);
+    border-radius: 3px;
+}
+input::placeholder{ color: #9a93a1; }
+input:focus-visible, select:focus-visible{
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+    border-color: var(--ink);
+}
+
+button{
+    width:100%;
+    margin-top: 16px;
+    padding: 11px;
+    background: var(--ink);
+    color: var(--paper);
+    border:none;
+    border-radius: 3px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor:pointer;
+    transition: transform 120ms ease, background 120ms ease;
+}
+button:hover{ background:#233863; }
+button:active{ transform: translateY(1px); }
+button:focus-visible{ outline:2px solid var(--gold); outline-offset:2px; }
+
+button.secondary{ background: transparent; color: var(--ink); border: 1.5px solid var(--ink); }
+button.secondary:hover{ background: rgba(27,42,74,0.06); }
+
+button.danger{ background: var(--red); }
+button.danger:hover{ background:#8f382e; }
+
+.line-item{ display:flex; align-items: baseline; gap:8px; padding: 10px 0; cursor:pointer; }
+.line-item .name{ font-size: 14px; white-space:nowrap; }
+.line-item .leader{ flex:1; border-bottom: 1.5px dotted var(--rule); transform: translateY(-4px); }
+.line-item .value{ font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-soft); white-space:nowrap; }
+.line-item:hover .name{ color: var(--green); }
+
+.empty-note{ font-size: 13px; color: var(--ink-soft); font-style: italic; padding: 10px 0; }
+
+.debt-row{
+    display:flex; justify-content:space-between; align-items:center;
+    font-family: var(--font-mono); font-size: 13px;
+    padding: 9px 10px; border-radius: 3px; margin-bottom: 6px;
+}
+.debt-row.owe{ background: var(--red-bg); color: var(--red); }
+.debt-row.owed{ background: var(--green-bg); color: var(--green); }
+.debt-row.neutral{ background: var(--paper-2); color: var(--ink-soft); }
+.debt-row .amount{ font-weight:700; }
+
+.member-chip{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family: var(--font-mono); font-size:12.5px;
+    background: var(--paper-2); border:1px solid var(--rule);
+    padding: 5px 10px; border-radius: 999px; margin: 0 6px 6px 0;
+}
+.chip-wrap{ display:flex; flex-wrap:wrap; margin-bottom:4px; }
+
+.check-chip{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family: var(--font-mono); font-size:12.5px;
+    background: var(--paper-2); border:1.5px solid var(--rule);
+    padding: 5px 10px 5px 8px; border-radius: 999px; margin: 0 6px 6px 0;
+    cursor:pointer; user-select:none;
+}
+.check-chip input{ width:auto; margin:0; accent-color: var(--ink); cursor:pointer; }
+.check-chip.is-checked{ border-color: var(--ink); background: var(--paper); }
+
+.back-link{
+    display:inline-flex; align-items:center; gap:6px;
+    font-family: var(--font-mono); font-size:12px; color: var(--ink-soft);
+    background:none; border:none; width:auto; margin:0 0 14px; padding:0;
+    cursor:pointer; text-transform:none; letter-spacing:0;
+}
+.back-link:hover{ color: var(--ink); }
+
+.tab-row{ display:flex; margin-bottom: 20px; border: 1.5px solid var(--ink); border-radius: 3px; overflow:hidden; }
+.tab-btn{ flex:1; margin:0; background: var(--paper); color: var(--ink); border-radius:0; font-family: var(--font-mono); font-size:11px; }
+.tab-btn.is-active{ background: var(--ink); color: var(--paper); }
+.tab-btn:hover{ background: rgba(27,42,74,0.08); }
+.tab-btn.is-active:hover{ background:#233863; }
+
+.auth-form{ display:none; }
+.auth-form.is-active{ display:block; }
+
+.group-tab-row{ display:flex; margin-bottom: 22px; border: 1.5px solid var(--ink); border-radius: 3px; overflow:hidden; }
+.group-tab-btn{
+    flex:1; margin:0; background: var(--paper); color: var(--ink); border-radius:0;
+    font-family: var(--font-mono); font-size:10.5px; padding: 10px 6px; letter-spacing: 0.5px;
+}
+.group-tab-btn + .group-tab-btn{ border-left: 1.5px solid var(--ink); }
+.group-tab-btn.is-active{ background: var(--ink); color: var(--paper); }
+.group-tab-btn:hover{ background: rgba(27,42,74,0.08); }
+.group-tab-btn.is-active:hover{ background:#233863; }
+
+.group-pane{ display:none; }
+.group-pane.is-active{ display:block; animation: rise 260ms ease both; }
+
+.stats-donut-outer{ position: relative; width: 160px; height: 160px; margin: 4px auto 22px; }
+.stats-donut{ position: absolute; inset: 0; border-radius: 50%; }
+.stats-donut-total{
+    position: absolute; inset: 22px; border-radius: 50%; background: var(--paper);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+}
+.stats-donut-total .amt{ font-family: var(--font-mono); font-weight: 700; font-size: 15px; }
+.stats-donut-total .lbl{ font-size: 9px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+.stats-legend-row{ display:flex; align-items:center; gap:8px; padding: 6px 0; font-family: var(--font-mono); font-size: 12px; }
+.stats-legend-dot{ width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+.stats-legend-row .cat-name{ flex:1; font-family: var(--font-body); font-size:13px; }
+.stats-legend-row .cat-pct{ color: var(--ink-soft); white-space:nowrap; }
+
+.history-item{ padding: 11px 0; border-bottom: 1px dashed var(--rule); }
+.history-item:last-child{ border-bottom:none; }
+.history-top{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.history-desc{ font-size: 13.5px; }
+.history-top .amt{ font-family: var(--font-mono); font-size:13px; white-space:nowrap; }
+.history-meta{ display:flex; justify-content:space-between; align-items:center; margin-top:6px; gap:8px; }
+.history-meta .who{ font-size: 11px; color: var(--ink-soft); font-family: var(--font-mono); display:flex; align-items:center; gap:6px; }
+.cat-badge{
+    display:inline-block; font-size: 9.5px; padding: 2px 8px; border-radius: 999px;
+    color: var(--paper); text-transform: uppercase; letter-spacing: 0.3px; white-space:nowrap;
+}
+.relation-tag{ font-size: 11px; font-family: var(--font-mono); padding: 3px 9px; border-radius: 3px; white-space:nowrap; }
+.relation-tag.owe{ background: var(--red-bg); color: var(--red); }
+.relation-tag.owed{ background: var(--green-bg); color: var(--green); }
+.relation-tag.neutral{ background: var(--paper-2); color: var(--ink-soft); }
+
+#toast-root{
+    position: fixed; left:50%; bottom: 28px; transform: translateX(-50%); z-index: 999;
+    display:flex; flex-direction:column; gap:10px; align-items:center;
+    width: 100%; max-width: 420px; padding: 0 16px; pointer-events:none;
+}
+.toast{
+    font-family: var(--font-mono); font-size: 13px; padding: 12px 18px; border-radius: 4px;
+    box-shadow: 0 10px 24px -8px rgba(27,42,74,0.5); width:100%; text-align:center;
+    animation: toast-in 260ms ease both;
+}
+.toast.success{ background: var(--green); color: var(--paper); }
+.toast.error{ background: var(--red); color: var(--paper); }
+@keyframes toast-in{
+    from{ opacity:0; transform: translateY(10px) scale(0.97); }
+    to{ opacity:1; transform: translateY(0) scale(1); }
+}
+
+.stamp-overlay{ position: fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index: 1000; pointer-events:none; }
+.stamp{
+    font-family: var(--font-display); font-size: clamp(28px, 6vw, 40px); letter-spacing: 3px;
+    color: var(--red); border: 5px solid var(--red); padding: 14px 28px; border-radius: 8px;
+    text-transform:uppercase; transform: rotate(-8deg) scale(0.6); opacity:0;
+    background: rgba(243,241,231,0.9); animation: stamp-in 520ms cubic-bezier(.2,1.6,.4,1) forwards;
+}
+@keyframes stamp-in{
+    0%{ opacity:0; transform: rotate(-8deg) scale(2.2); }
+    60%{ opacity:1; transform: rotate(-8deg) scale(0.92); }
+    80%{ transform: rotate(-8deg) scale(1.04); }
+    100%{ opacity:1; transform: rotate(-8deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce){ .page.active, .toast, .stamp{ animation: none !important; } }
+@media (max-width:420px){ .receipt-inner{ padding: 24px 18px 28px; } .letterhead h1{ font-size:18px; } }
+</style>
+</head>
+<body>
+
+<div id="toast-root"></div>
+
+<div id="login-page" class="page active">
+    <div class="receipt">
+        <div class="receipt-inner">
+            <div class="letterhead">
+                <h1>Expense Splitter</h1>
+                <div class="tagline">Chia hóa đơn, không chia tình bạn.</div>
+            </div>
+
+            <div class="tab-row">
+                <button type="button" class="tab-btn is-active" id="tab-login">Đăng nhập</button>
+                <button type="button" class="tab-btn" id="tab-register">Tạo tài khoản</button>
+            </div>
+
+            <div class="auth-form is-active" id="form-login">
+                <label class="field" for="username">Tên đăng nhập</label>
+                <input type="text" id="username" placeholder="vd: alice">
+                <label class="field" for="password">Mật khẩu</label>
+                <input type="password" id="password" placeholder="••••••••">
+                <button id="btn-login">Đăng nhập</button>
+            </div>
+
+            <div class="auth-form" id="form-register">
+                <label class="field" for="new-username">Tên đăng nhập</label>
+                <input type="text" id="new-username" placeholder="vd: bob">
+                <label class="field" for="new-password">Mật khẩu</label>
+                <input type="password" id="new-password" placeholder="••••••••">
+                <button id="btn-register" class="secondary">Tạo tài khoản</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="dashboard-page" class="page">
+    <div class="receipt">
+        <div class="receipt-inner">
+            <div class="letterhead">
+                <h1>Sổ Của Bạn</h1>
+                <div class="meta">
+                    <span>Xin chào,&nbsp;<strong id="welcome-name"></strong></span>
+                    <span id="today-date"></span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="eyebrow">Nhóm của bạn</div>
+                <div id="group-list"></div>
+                <label class="field" for="group-name">Tên nhóm mới</label>
+                <input type="text" id="group-name" placeholder="vd: Du lịch Đà Lạt">
+                <button id="btn-create-group">Tạo nhóm</button>
+            </div>
+
+            <div class="section">
+                <div class="eyebrow">Tổng quan nợ</div>
+                <div id="debt-list"></div>
+            </div>
+
+            <div class="section">
+                <button id="btn-logout" class="danger">Đăng xuất</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="group-detail-page" class="page">
+    <div class="receipt">
+        <div class="receipt-inner">
+            <button class="back-link" id="btn-back">&larr; Quay lại sổ</button>
+            <div class="letterhead">
+                <h1 id="group-detail-name">Group</h1>
+                <div class="tagline">Chi tiết nhóm</div>
+            </div>
+
+            <div class="group-tab-row">
+                <button type="button" class="group-tab-btn is-active" id="gtab-members">Thành viên</button>
+                <button type="button" class="group-tab-btn" id="gtab-expense">Tạo khoản chi</button>
+                <button type="button" class="group-tab-btn" id="gtab-payment">Thanh toán</button>
+                <button type="button" class="group-tab-btn" id="gtab-stats">Thống kê</button>
+            </div>
+
+            <div class="group-pane is-active" id="pane-members">
+                <div class="section">
+                    <div class="eyebrow">Thành viên</div>
+                    <div class="chip-wrap" id="member-list"></div>
+                    <label class="field" for="member-username">Thêm thành viên (username)</label>
+                    <input type="text" id="member-username" placeholder="vd: charlie">
+                    <button id="btn-add-member" class="secondary">Thêm member</button>
+                </div>
+
+                <div class="section">
+                    <div class="eyebrow">Ai nợ ai</div>
+                    <div id="group-debt-list"></div>
+                    <button id="btn-refresh-debts" class="secondary">Làm mới</button>
+                </div>
+            </div>
+
+            <div class="group-pane" id="pane-expense">
+                <div class="section">
+                    <div class="eyebrow">Tạo khoản chi</div>
+                    <label class="field" for="expense-desc">Mô tả</label>
+                    <input type="text" id="expense-desc" placeholder="vd: Tiền ăn tối">
+                    <label class="field" for="expense-category">Loại chi tiêu</label>
+                    <select id="expense-category">
+                        <option value="Ăn uống">Ăn uống</option>
+                        <option value="Di chuyển">Di chuyển</option>
+                        <option value="Khách sạn">Khách sạn</option>
+                        <option value="Giải trí">Giải trí</option>
+                        <option value="Mua sắm">Mua sắm</option>
+                        <option value="Khác">Khác</option>
+                    </select>
+                    <label class="field" for="expense-amount">Số tiền</label>
+                    <input type="number" id="expense-amount" placeholder="0">
+                    <label class="field" for="expense-paidby">Người trả</label>
+                    <select id="expense-paidby"></select>
+                    <label class="field">Chia cho ai</label>
+                    <div class="chip-wrap" id="expense-shared-checks"></div>
+                    <button id="btn-create-expense">Tạo khoản chi</button>
+                </div>
+            </div>
+
+            <div class="group-pane" id="pane-payment">
+                <div class="section">
+                    <div class="eyebrow">Thanh toán nợ</div>
+                    <label class="field" for="payment-from">Người trả</label>
+                    <select id="payment-from"></select>
+                    <label class="field" for="payment-to">Trả cho ai</label>
+                    <select id="payment-to"></select>
+                    <label class="field" for="payment-amount">Số tiền</label>
+                    <input type="number" id="payment-amount" placeholder="0">
+                    <button id="btn-create-payment" class="secondary">Xác nhận thanh toán</button>
+                </div>
+            </div>
+
+            <div class="group-pane" id="pane-stats">
+                <div class="section">
+                    <div class="eyebrow">Chi tiêu theo loại</div>
+                    <div class="stats-donut-outer">
+                        <div class="stats-donut" id="stats-donut"></div>
+                        <div class="stats-donut-total">
+                            <span class="amt" id="stats-total">$0</span>
+                            <span class="lbl">Tổng chi</span>
+                        </div>
+                    </div>
+                    <div id="stats-legend"></div>
+                </div>
+
+                <div class="section">
+                    <div class="eyebrow">Lịch sử chi tiêu</div>
+                    <div id="expense-history"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================================
+    // STATE — currentGroupId dùng để gọi API (an toàn với tên có
+    // dấu/khoảng trắng), currentGroupName chỉ để hiển thị.
+    // ============================================================
+    let currentToken = sessionStorage.getItem('token') || '';
+    let currentGroupId = sessionStorage.getItem('groupId') || '';
+    let currentGroupName = sessionStorage.getItem('groupName') || '';
+
+    function $(id) { return document.getElementById(id); }
+
+    function showPage(pageId) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        $(pageId).classList.add('active');
+    }
+
+    function showToast(message, type) {
+        const root = $('toast-root');
+        const el = document.createElement('div');
+        el.className = 'toast ' + (type === 'error' ? 'error' : 'success');
+        el.textContent = message;
+        root.appendChild(el);
+        setTimeout(() => el.remove(), 2600);
+    }
+
+    function showStamp(text) {
+        const overlay = document.createElement('div');
+        overlay.className = 'stamp-overlay';
+        overlay.innerHTML = '<div class="stamp">' + text + '</div>';
+        document.body.appendChild(overlay);
+        setTimeout(() => overlay.remove(), 1300);
+    }
+
+    async function callAPI(endpoint, method, data) {
+        const response = await fetch('http://localhost:8080' + endpoint, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': currentToken
+            },
+            body: data ? JSON.stringify(data) : undefined
+        });
+        return await response.json();
+    }
+
+    function showGroupPane(paneId, tabId) {
+        document.querySelectorAll('.group-pane').forEach(p => p.classList.remove('is-active'));
+        document.querySelectorAll('.group-tab-btn').forEach(b => b.classList.remove('is-active'));
+        $(paneId).classList.add('is-active');
+        $(tabId).classList.add('is-active');
+    }
+
+    window.addEventListener('DOMContentLoaded', function() {
+        $('today-date').textContent = new Date().toLocaleDateString('vi-VN');
+
+        if (currentToken) {
+            $('welcome-name').textContent = sessionStorage.getItem('username') || '';
+            if (currentGroupId) {
+                $('group-detail-name').textContent = currentGroupName;
+                showPage('group-detail-page');
+                showGroupPane('pane-members', 'gtab-members');
+                loadGroupDetail(currentGroupId);
+            } else {
+                showPage('dashboard-page');
+                loadGroups();
+            }
+        }
+    });
+
+    $('tab-login').addEventListener('click', function() {
+        $('tab-login').classList.add('is-active');
+        $('tab-register').classList.remove('is-active');
+        $('form-login').classList.add('is-active');
+        $('form-register').classList.remove('is-active');
+    });
+    $('tab-register').addEventListener('click', function() {
+        $('tab-register').classList.add('is-active');
+        $('tab-login').classList.remove('is-active');
+        $('form-register').classList.add('is-active');
+        $('form-login').classList.remove('is-active');
+    });
+
+    $('gtab-members').addEventListener('click', function() {
+        showGroupPane('pane-members', 'gtab-members');
+    });
+    $('gtab-expense').addEventListener('click', function() {
+        showGroupPane('pane-expense', 'gtab-expense');
+    });
+    $('gtab-payment').addEventListener('click', function() {
+        showGroupPane('pane-payment', 'gtab-payment');
+    });
+    $('gtab-stats').addEventListener('click', function() {
+        showGroupPane('pane-stats', 'gtab-stats');
+    });
+
+    $('btn-login').addEventListener('click', async function() {
+        const username = $('username').value.trim();
+        const password = $('password').value.trim();
+
+        const result = await callAPI('/api/login', 'POST', { username: username, password: password });
+
+        if (result.success) {
+            currentToken = result.token;
+            sessionStorage.setItem('token', currentToken);
+            sessionStorage.setItem('username', username);
+            $('welcome-name').textContent = username;
+            showPage('dashboard-page');
+            loadGroups();
+        } else {
+            showToast('Sai tên đăng nhập hoặc mật khẩu!', 'error');
+        }
+    });
+
+    $('btn-register').addEventListener('click', async function() {
+        const username = $('new-username').value.trim();
+        const password = $('new-password').value.trim();
+
+        if (username === '' || password === '') {
+            showToast('Vui lòng nhập đầy đủ thông tin!', 'error');
+            return;
+        }
+
+        const result = await callAPI('/api/register', 'POST', { username: username, password: password });
+
+        if (result.success) {
+            showToast('Đăng ký thành công! Hãy đăng nhập.', 'success');
+            $('new-username').value = '';
+            $('new-password').value = '';
+            $('tab-login').click();
+        } else {
+            showToast('Lỗi: ' + result.error, 'error');
+        }
+    });
+
+    $('btn-logout').addEventListener('click', function() {
+        currentToken = '';
+        currentGroupId = '';
+        currentGroupName = '';
+        sessionStorage.removeItem('token');
+        sessionStorage.removeItem('username');
+        sessionStorage.removeItem('groupId');
+        sessionStorage.removeItem('groupName');
+        showPage('login-page');
+    });
+
+    $('btn-create-group').addEventListener('click', async function() {
+        const groupName = $('group-name').value.trim();
+        if (groupName === '') {
+            showToast('Vui lòng nhập tên nhóm!', 'error');
+            return;
+        }
+
+        const result = await callAPI('/api/groups', 'POST', { groupName: groupName });
+
+        if (result.success) {
+            $('group-name').value = '';
+            loadGroups();
+        } else {
+            showToast('Lỗi: ' + result.error, 'error');
+        }
+    });
+
+    async function loadGroups() {
+        const result = await callAPI('/api/groups', 'GET', null);
+        if (!result.success) return;
+
+        const groupList = $('group-list');
+        groupList.innerHTML = '';
+
+        if (!result.groups || result.groups.length === 0) {
+            groupList.innerHTML = '<div class="empty-note">Chưa có nhóm nào — tạo nhóm đầu tiên bên dưới.</div>';
+            return;
+        }
+
+        result.groups.forEach(g => {
+            const item = document.createElement('div');
+            item.className = 'line-item';
+            item.innerHTML =
+                '<span class="name">' + g.name + '</span>' +
+                '<span class="leader"></span>' +
+                '<span class="value">Xem &rarr;</span>';
+
+            item.addEventListener('click', function() {
+                currentGroupId = g.id;
+                currentGroupName = g.name;
+                sessionStorage.setItem('groupId', g.id);
+                sessionStorage.setItem('groupName', g.name);
+                $('group-detail-name').textContent = g.name;
+                showPage('group-detail-page');
+                showGroupPane('pane-members', 'gtab-members');
+                loadGroupDetail(g.id);
+            });
+
+            groupList.appendChild(item);
+        });
+    }
+
+    $('btn-back').addEventListener('click', function() {
+        currentGroupId = '';
+        currentGroupName = '';
+        sessionStorage.removeItem('groupId');
+        sessionStorage.removeItem('groupName');
+        showPage('dashboard-page');
+        loadGroups();
+    });
+
+    let currentMembers = [];
+
+    function populateMemberSelectors(members) {
+        currentMembers = members || [];
+
+        const paidBySelect = $('expense-paidby');
+        const paymentFromSelect = $('payment-from');
+        const paymentToSelect = $('payment-to');
+        const sharedChecks = $('expense-shared-checks');
+
+        [paidBySelect, paymentFromSelect, paymentToSelect].forEach(sel => sel.innerHTML = '');
+        sharedChecks.innerHTML = '';
+
+        if (currentMembers.length === 0) {
+            const opt = document.createElement('option');
+            opt.textContent = 'Chưa có thành viên';
+            [paidBySelect, paymentFromSelect, paymentToSelect].forEach(sel => sel.appendChild(opt.cloneNode(true)));
+            sharedChecks.innerHTML = '<div class="empty-note">Chưa có thành viên nào để chia.</div>';
+            return;
+        }
+
+        currentMembers.forEach(name => {
+            [paidBySelect, paymentFromSelect, paymentToSelect].forEach(sel => {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                sel.appendChild(opt);
+            });
+
+            const label = document.createElement('label');
+            label.className = 'check-chip';
+            label.innerHTML = '<input type="checkbox" value="' + name + '"> ' + name;
+            const checkbox = label.querySelector('input');
+            checkbox.addEventListener('change', function() {
+                label.classList.toggle('is-checked', checkbox.checked);
+            });
+            sharedChecks.appendChild(label);
+        });
+    }
+
+    async function loadGroupDetail(groupId) {
+        const result = await callAPI('/api/groups/' + groupId + '/members', 'GET', null);
+        const memberList = $('member-list');
+        memberList.innerHTML = '';
+        const members = (result.success && result.members) ? result.members : [];
+
+        if (members.length > 0) {
+            members.forEach(name => {
+                const chip = document.createElement('span');
+                chip.className = 'member-chip';
+                chip.textContent = name;
+                memberList.appendChild(chip);
+            });
+        } else {
+            memberList.innerHTML = '<div class="empty-note">Chưa có member nào.</div>';
+        }
+
+        populateMemberSelectors(members);
+        loadDebts(groupId);
+        loadStats(groupId);
+    }
+
+    const CATEGORY_COLORS = {
+        'Ăn uống':   'var(--red)',
+        'Di chuyển': 'var(--green)',
+        'Khách sạn': 'var(--ink)',
+        'Giải trí':  'var(--gold)',
+        'Mua sắm':   'var(--purple)',
+        'Khác':      'var(--khaki)'
+    };
+
+    async function loadStats(groupId) {
+        const result = await callAPI('/api/groups/' + groupId + '/expenses', 'GET', null);
+        const expenses = result.success ? (result.expenses || []) : [];
+        renderDonut(expenses);
+        renderHistory(expenses);
+    }
+
+    function renderDonut(expenses) {
+        const totals = {};
+        let grandTotal = 0;
+        expenses.forEach(exp => {
+            const cat = exp.category || 'Khác';
+            totals[cat] = (totals[cat] || 0) + Number(exp.amount);
+            grandTotal += Number(exp.amount);
+        });
+
+        $('stats-total').textContent = '$' + grandTotal.toFixed(2);
+
+        const donut = $('stats-donut');
+        const legend = $('stats-legend');
+        legend.innerHTML = '';
+
+        if (grandTotal <= 0) {
+            donut.style.background = 'var(--paper-2)';
+            legend.innerHTML = '<div class="empty-note">Chưa có khoản chi nào để thống kê.</div>';
+            return;
+        }
+
+        let acc = 0;
+        const segments = [];
+        Object.keys(totals).forEach(cat => {
+            const pct = totals[cat] / grandTotal * 100;
+            const color = CATEGORY_COLORS[cat] || 'var(--khaki)';
+            segments.push(color + ' ' + acc.toFixed(2) + '% ' + (acc + pct).toFixed(2) + '%');
+            acc += pct;
+
+            const row = document.createElement('div');
+            row.className = 'stats-legend-row';
+            row.innerHTML =
+                '<span class="stats-legend-dot" style="background:' + color + '"></span>' +
+                '<span class="cat-name">' + cat + '</span>' +
+                '<span class="cat-pct">' + pct.toFixed(1) + '% · $' + totals[cat].toFixed(2) + '</span>';
+            legend.appendChild(row);
+        });
+
+        donut.style.background = 'conic-gradient(' + segments.join(', ') + ')';
+    }
+
+    function relationForExpense(exp, me) {
+        const participants = exp.sharedBy || [];
+        const isPayer = exp.paidBy === me;
+        const isParticipant = participants.indexOf(me) !== -1;
+        const share = participants.length > 0 ? Number(exp.amount) / participants.length : 0;
+
+        if (!isPayer && !isParticipant) return { type: 'neutral', amount: 0 };
+        if (isPayer && !isParticipant) return { type: 'owed', amount: Number(exp.amount) };
+        if (!isPayer && isParticipant) return { type: 'owe', amount: share };
+        const net = Number(exp.amount) - share;
+        if (net > 0.01) return { type: 'owed', amount: net };
+        return { type: 'neutral', amount: 0 };
+    }
+
+    function renderHistory(expenses) {
+        const container = $('expense-history');
+        container.innerHTML = '';
+
+        if (!expenses || expenses.length === 0) {
+            container.innerHTML = '<div class="empty-note">Chưa có khoản chi nào.</div>';
+            return;
+        }
+
+        const me = sessionStorage.getItem('username') || '';
+
+        expenses.forEach(exp => {
+            const rel = relationForExpense(exp, me);
+            const color = CATEGORY_COLORS[exp.category] || 'var(--khaki)';
+
+            let relLabel, relClass;
+            if (rel.type === 'neutral') { relLabel = 'Không liên quan'; relClass = 'neutral'; }
+            else if (rel.type === 'owe') { relLabel = 'Vay $' + rel.amount.toFixed(2); relClass = 'owe'; }
+            else { relLabel = 'Cho mượn $' + rel.amount.toFixed(2); relClass = 'owed'; }
+
+            const item = document.createElement('div');
+            item.className = 'history-item';
+            item.innerHTML =
+                '<div class="history-top">' +
+                    '<span class="history-desc">' + exp.description + '</span>' +
+                    '<span class="amt">$' + Number(exp.amount).toFixed(2) + '</span>' +
+                '</div>' +
+                '<div class="history-meta">' +
+                    '<span class="who">' +
+                        '<span class="cat-badge" style="background:' + color + '">' + exp.category + '</span>' +
+                        exp.paidBy + ' đã trả' +
+                    '</span>' +
+                    '<span class="relation-tag ' + relClass + '">' + relLabel + '</span>' +
+                '</div>';
+            container.appendChild(item);
+        });
+    }
+
+    function renderDebts(containerId, debts) {
+        const container = $(containerId);
+        container.innerHTML = '';
+
+        if (!debts || debts.length === 0) {
+            container.innerHTML = '<div class="empty-note">Không có debt nào — mọi thứ đã sòng phẳng.</div>';
+            return;
+        }
+
+        const me = sessionStorage.getItem('username') || '';
+
+        debts.forEach(debt => {
+            const row = document.createElement('div');
+            let cls = 'neutral';
+            if (debt.from === me) cls = 'owe';
+            else if (debt.to === me) cls = 'owed';
+            row.className = 'debt-row ' + cls;
+            row.innerHTML =
+                '<span>' + debt.from + ' &rarr; ' + debt.to + '</span>' +
+                '<span class="amount">$' + Number(debt.amount).toFixed(2) + '</span>';
+            container.appendChild(row);
+        });
+    }
+
+    async function loadDebts(groupId) {
+        const result = await callAPI('/api/groups/' + groupId + '/debts', 'GET', null);
+        renderDebts('group-debt-list', result.success ? result.debts : []);
+    }
+
+    $('btn-add-member').addEventListener('click', async function() {
+        const memberUsername = $('member-username').value.trim();
+        if (memberUsername === '') {
+            showToast('Vui lòng nhập username!', 'error');
+            return;
+        }
+
+        const result = await callAPI('/api/groups/' + currentGroupId + '/members', 'POST', {
+            username: memberUsername
+        });
+
+        if (result.success) {
+            $('member-username').value = '';
+            loadGroupDetail(currentGroupId);
+        } else {
+            showToast('Lỗi: ' + result.error, 'error');
+        }
+    });
+
+    $('btn-create-expense').addEventListener('click', async function() {
+        const desc      = $('expense-desc').value.trim();
+        const category  = $('expense-category').value;
+        const amount    = parseFloat($('expense-amount').value);
+        const paidBy    = $('expense-paidby').value;
+        const sharedBy  = Array.from(document.querySelectorAll('#expense-shared-checks input:checked'))
+                                .map(cb => cb.value);
+
+        if (!desc || !amount || !paidBy || sharedBy.length === 0) {
+            showToast('Vui lòng nhập đầy đủ thông tin (và chọn ít nhất 1 người chia)!', 'error');
+            return;
+        }
+
+        const result = await callAPI('/api/groups/' + currentGroupId + '/expenses', 'POST', {
+            description: desc,
+            amount: amount,
+            paidBy: paidBy,
+            sharedBy: sharedBy,
+            category: category
+        });
+
+        if (result.success) {
+            $('expense-desc').value = '';
+            $('expense-amount').value = '';
+            document.querySelectorAll('#expense-shared-checks input:checked').forEach(cb => {
+                cb.checked = false;
+                cb.closest('.check-chip').classList.remove('is-checked');
+            });
+            loadDebts(currentGroupId);
+            loadStats(currentGroupId);
+            showToast('Đã ghi khoản chi mới.', 'success');
+        } else {
+            showToast('Lỗi: ' + result.error, 'error');
+        }
+    });
+
+    $('btn-create-payment').addEventListener('click', async function() {
+        const paidBy = $('payment-from').value;
+        const paidTo = $('payment-to').value;
+        const amount = parseFloat($('payment-amount').value);
+
+        if (!paidBy || !paidTo || !amount) {
+            showToast('Vui lòng nhập đầy đủ!', 'error');
+            return;
+        }
+        if (paidBy === paidTo) {
+            showToast('Người trả và người nhận phải khác nhau!', 'error');
+            return;
+        }
+
+        const result = await callAPI('/api/groups/' + currentGroupId + '/payments', 'POST', {
+            paidBy: paidBy,
+            paidTo: paidTo,
+            amount: amount
+        });
+
+        if (result.success) {
+            $('payment-amount').value = '';
+            loadDebts(currentGroupId);
+            showStamp('Đã thanh toán');
+        } else {
+            showToast('Lỗi: ' + result.error, 'error');
+        }
+    });
+
+    $('btn-refresh-debts').addEventListener('click', function() {
+        loadDebts(currentGroupId);
+    });
+</script>
+
+</body>
+</html>

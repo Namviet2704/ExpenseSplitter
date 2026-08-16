@@ -5,6 +5,7 @@
             "label": "C/C++: gcc.exe build active file",
             "command": "C:\\Program Files\\CodeBlocks\\MinGW\\bin\\g++.exe",
             "args": [
+                "-I${workspaceFolder}/include",
                 "-fdiagnostics-color=always",
                 "-g",
                 "${file}",
@@ -25,12 +26,15 @@
             "label": "C/C++: g++.exe build active file",
             "command": "C:/Program Files/CodeBlocks/MinGW/bin/g++.exe",
             "args": [
+                "-I${workspaceFolder}/include",
                 "-fdiagnostics-color=always",
                 "-g",
                 "${fileDirname}\\*.cpp",
-                "${fileDirname}\\sqlite3.o",  // 👈 changed
+                "${fileDirname}\\sqlite3.o",
                 "-o",
-                "${fileDirname}\\main.exe"  // 👈 changed to fixed name
+                "${fileDirname}\\server.exe",
+                "-lws2_32",
+                "-lmswsock"
             ],
             "options": {
                 "cwd": "${fileDirname}"
