@@ -24,7 +24,7 @@ Backend written in **C++** (Crow framework + SQLite), frontend in plain **HTML/C
 
 ## Screenshots
 
-_(add 2–3 screenshots of the UI here)_
+
 
 ## Getting started
 
