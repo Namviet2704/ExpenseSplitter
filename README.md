@@ -60,6 +60,10 @@ ExpenseSplitter/
 - API routes use `group_id` (int) rather than group names in the URL, avoiding encoding issues with non-ASCII or space-containing names.
 - Automatic, idempotent schema migration on startup (adds new columns to existing tables without losing data).
 
+## Known limitations
+
+- [ ] Session tokens do not expire until the server restarts
+
 ## License
 
 MIT

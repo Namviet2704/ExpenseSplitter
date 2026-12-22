@@ -475,6 +475,15 @@ button.danger:hover{ background:#8f382e; }
 
     function $(id) { return document.getElementById(id); }
 
+    // Tạo một phần tử HTML. Chuỗi trong children luôn được chèn dưới dạng chữ
+    // thuần, không bao giờ thành HTML — nên an toàn với dữ liệu người dùng nhập.
+    function el(tag, className, ...children) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        node.append(...children);
+        return node;
+    }
+
     function showPage(pageId) {
         document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
         $(pageId).classList.add('active');
@@ -490,9 +499,7 @@ button.danger:hover{ background:#8f382e; }
     }
 
     function showStamp(text) {
-        const overlay = document.createElement('div');
-        overlay.className = 'stamp-overlay';
-        overlay.innerHTML = '<div class="stamp">' + text + '</div>';
+        const overlay = el('div', 'stamp-overlay', el('div', 'stamp', text));
         document.body.appendChild(overlay);
         setTimeout(() => overlay.remove(), 1300);
     }
@@ -639,12 +646,10 @@ button.danger:hover{ background:#8f382e; }
         }
 
         result.groups.forEach(g => {
-            const item = document.createElement('div');
-            item.className = 'line-item';
-            item.innerHTML =
-                '<span class="name">' + g.name + '</span>' +
-                '<span class="leader"></span>' +
-                '<span class="value">Xem &rarr;</span>';
+            const item = el('div', 'line-item',
+                el('span', 'name', g.name),
+                el('span', 'leader'),
+                el('span', 'value', 'Xem →'));
 
             item.addEventListener('click', function() {
                 currentGroupId = g.id;
@@ -699,10 +704,10 @@ button.danger:hover{ background:#8f382e; }
                 sel.appendChild(opt);
             });
 
-            const label = document.createElement('label');
-            label.className = 'check-chip';
-            label.innerHTML = '<input type="checkbox" value="' + name + '"> ' + name;
-            const checkbox = label.querySelector('input');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = name;
+            const label = el('label', 'check-chip', checkbox, ' ' + name);
             checkbox.addEventListener('change', function() {
                 label.classList.toggle('is-checked', checkbox.checked);
             });
@@ -777,13 +782,12 @@ button.danger:hover{ background:#8f382e; }
             segments.push(color + ' ' + acc.toFixed(2) + '% ' + (acc + pct).toFixed(2) + '%');
             acc += pct;
 
-            const row = document.createElement('div');
-            row.className = 'stats-legend-row';
-            row.innerHTML =
-                '<span class="stats-legend-dot" style="background:' + color + '"></span>' +
-                '<span class="cat-name">' + cat + '</span>' +
-                '<span class="cat-pct">' + pct.toFixed(1) + '% · $' + totals[cat].toFixed(2) + '</span>';
-            legend.appendChild(row);
+            const dot = el('span', 'stats-legend-dot');
+            dot.style.background = color;
+            legend.appendChild(el('div', 'stats-legend-row',
+                dot,
+                el('span', 'cat-name', cat),
+                el('span', 'cat-pct', pct.toFixed(1) + '% · $' + totals[cat].toFixed(2))));
         });
 
         donut.style.background = 'conic-gradient(' + segments.join(', ') + ')';
@@ -823,20 +827,15 @@ button.danger:hover{ background:#8f382e; }
             else if (rel.type === 'owe') { relLabel = 'Vay $' + rel.amount.toFixed(2); relClass = 'owe'; }
             else { relLabel = 'Cho mượn $' + rel.amount.toFixed(2); relClass = 'owed'; }
 
-            const item = document.createElement('div');
-            item.className = 'history-item';
-            item.innerHTML =
-                '<div class="history-top">' +
-                    '<span class="history-desc">' + exp.description + '</span>' +
-                    '<span class="amt">$' + Number(exp.amount).toFixed(2) + '</span>' +
-                '</div>' +
-                '<div class="history-meta">' +
-                    '<span class="who">' +
-                        '<span class="cat-badge" style="background:' + color + '">' + exp.category + '</span>' +
-                        exp.paidBy + ' đã trả' +
-                    '</span>' +
-                    '<span class="relation-tag ' + relClass + '">' + relLabel + '</span>' +
-                '</div>';
+            const badge = el('span', 'cat-badge', exp.category);
+            badge.style.background = color;
+            const item = el('div', 'history-item',
+                el('div', 'history-top',
+                    el('span', 'history-desc', exp.description),
+                    el('span', 'amt', '$' + Number(exp.amount).toFixed(2))),
+                el('div', 'history-meta',
+                    el('span', 'who', badge, exp.paidBy + ' đã trả'),
+                    el('span', 'relation-tag ' + relClass, relLabel)));
             container.appendChild(item);
         });
     }
@@ -853,15 +852,12 @@ button.danger:hover{ background:#8f382e; }
         const me = sessionStorage.getItem('username') || '';
 
         debts.forEach(debt => {
-            const row = document.createElement('div');
             let cls = 'neutral';
             if (debt.from === me) cls = 'owe';
             else if (debt.to === me) cls = 'owed';
-            row.className = 'debt-row ' + cls;
-            row.innerHTML =
-                '<span>' + debt.from + ' &rarr; ' + debt.to + '</span>' +
-                '<span class="amount">$' + Number(debt.amount).toFixed(2) + '</span>';
-            container.appendChild(row);
+            container.appendChild(el('div', 'debt-row ' + cls,
+                el('span', '', debt.from + ' → ' + debt.to),
+                el('span', 'amount', '$' + Number(debt.amount).toFixed(2))));
         });
     }
 
