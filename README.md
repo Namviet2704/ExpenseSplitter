@@ -22,10 +22,6 @@ Backend written in **C++** (Crow framework + SQLite), frontend in plain **HTML/C
 | Frontend  | HTML, CSS, Vanilla JavaScript (Fetch API) |
 | Database  | SQLite |
 
-## Screenshots
-
-
-
 ## Getting started
 
 ### Requirements
@@ -34,7 +30,7 @@ Backend written in **C++** (Crow framework + SQLite), frontend in plain **HTML/C
 
 ### Build
 ```bash
-g++ -Iinclude -g server.cpp database.h sqlite3.o -o server.exe -lws2_32 -lmswsock
+g++ -std=c++17 -Iinclude -g server.cpp user.cpp group.cpp Expense.cpp payment.cpp debt.cpp sqlite3.o -o server.exe -lws2_32 -lmswsock
 ```
 
 ### Run
@@ -58,6 +54,8 @@ ExpenseSplitter/
 ## Technical notes
 
 - **Settle-up algorithm**: computes each member's net balance from all expenses + payments, then greedily matches debtors with creditors to **minimize the number of transactions** needed to settle the group, instead of tracking every pairwise debt individually.
+- **SQL injection protection**: all queries that take user input use prepared statements with bound parameters.
+- **Access control**: group routes return `403 Forbidden` to users who are not members of the group.
 - API routes use `group_id` (int) rather than group names in the URL, avoiding encoding issues with non-ASCII or space-containing names.
 - Automatic, idempotent schema migration on startup (adds new columns to existing tables without losing data).
 

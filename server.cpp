@@ -156,7 +156,7 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/members").methods("GET"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         std::vector<std::string> members = db.getMembersByGroup(groupId);
         crow::json::wvalue res;
@@ -170,7 +170,7 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/members").methods("POST"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
@@ -188,7 +188,7 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/expenses").methods("POST"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
@@ -234,7 +234,7 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/expenses").methods("GET"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto records = db.getExpenseHistory(groupId);
 
@@ -256,7 +256,7 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/debts").methods("GET"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         std::vector<std::tuple<std::string,std::string,double>> debts
             = db.getDebtsByGroup(groupId);
@@ -277,7 +277,7 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/payments").methods("POST"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
