@@ -62,9 +62,13 @@ int main() {
             return crow::response(400, res);
         }
 
-        User* newUser = new User(username, password);
-        db.saveUser(newUser);
-        delete newUser;
+        User newUser(username, password);
+        if (!db.saveUser(&newUser)) {
+            crow::json::wvalue res;
+            res["success"] = false;
+            res["error"] = "Username đã tồn tại!";
+            return crow::response(409, res);
+        }
 
         crow::json::wvalue res;
         res["success"] = true;

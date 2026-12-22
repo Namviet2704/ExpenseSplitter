@@ -47,16 +47,20 @@ public:
     }
 
     // ── SAVE USER ─────────────────────────────────────────────────
-    void saveUser(User* user) {
-        std::string sql = "INSERT OR IGNORE INTO users (username, password) VALUES ('"
-            + user->getUserName() + "', '"
-            + user->getPassword() + "');";
+    bool saveUser(User* user) {
+        sqlite3_stmt* stmt;
+        const char* sql = "INSERT INTO users (username, password) VALUES (?, ?);";
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
 
-        char* errMsg = nullptr;
-        if (sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg) != SQLITE_OK) {
-            std::cerr << "Lỗi lưu user: " << errMsg << std::endl;
-            sqlite3_free(errMsg);
-        }
+        std::string username = user->getUserName();
+        std::string password = user->getPassword();
+        sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 2, password.c_str(), -1, SQLITE_TRANSIENT);
+
+        bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+        sqlite3_finalize(stmt);
+        return ok;
     }
 
     // ── LOAD USERS ────────────────────────────────────────────────
@@ -241,12 +245,14 @@ public:
 
     bool checkLogin(const std::string& username, const std::string& password) {
         sqlite3_stmt* stmt;
-        std::string sql = "SELECT password FROM users WHERE username='" + username + "';";
-        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+        const char* sql = "SELECT password FROM users WHERE username=?;";
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
+        sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
 
         bool success = false;
         if (sqlite3_step(stmt) == SQLITE_ROW) {
-            std::string storedPassword = (char*)sqlite3_column_text(stmt, 0);
+            std::string storedPassword = (const char*)sqlite3_column_text(stmt, 0);
             success = (storedPassword == password);
         }
         sqlite3_finalize(stmt);
