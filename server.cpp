@@ -4,6 +4,7 @@
 #include "crow_all.h"
 #include "database.h"
 #include <map>
+#include <cmath>
 #include <iomanip>
 #include <mutex>
 #include <random>
@@ -26,6 +27,31 @@ std::string getUsername(const crow::request& req) {
     std::lock_guard<std::mutex> lock(sessionsMutex);
     auto it = sessions.find(token);
     return it == sessions.end() ? "" : it->second;
+}
+
+// Trả về lỗi dạng {"success": false, "error": "..."}
+crow::response fail(int code, const std::string& message) {
+    crow::json::wvalue res;
+    res["success"] = false;
+    res["error"] = message;
+    return crow::response(code, res);
+}
+
+// Đọc một trường chữ. Trả về false nếu thiếu, sai kiểu hoặc rỗng.
+bool readText(const crow::json::rvalue& body, const char* key, std::string& out) {
+    if (body.t() != crow::json::type::Object || !body.has(key)) return false;
+    if (body[key].t() != crow::json::type::String) return false;
+    out = body[key].s();
+    return out.find_first_not_of(" \t\r\n") != std::string::npos;
+}
+
+// Đọc số tiền. Trả về false nếu thiếu, sai kiểu, không lớn hơn 0 hoặc quá lớn.
+const double MAX_AMOUNT = 1e12;
+bool readAmount(const crow::json::rvalue& body, double& out) {
+    if (body.t() != crow::json::type::Object || !body.has("amount")) return false;
+    if (body["amount"].t() != crow::json::type::Number) return false;
+    out = body["amount"].d();
+    return std::isfinite(out) && out > 0 && out <= MAX_AMOUNT;
 }
 
 int main() {
@@ -53,15 +79,9 @@ int main() {
             return crow::response(400, "Invalid JSON");
         }
 
-        std::string username = body["username"].s();
-        std::string password = body["password"].s();
-
-        if (username.empty() || password.empty()) {
-            crow::json::wvalue res;
-            res["success"] = false;
-            res["error"] = "Username và password không được để trống";
-            return crow::response(400, res);
-        }
+        std::string username, password;
+        if (!readText(body, "username", username) || !readText(body, "password", password))
+            return fail(400, "Username và password không được để trống");
 
         User newUser(username, password);
         if (!db.saveUser(&newUser)) {
@@ -83,8 +103,9 @@ int main() {
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
 
-        std::string username = body["username"].s();
-        std::string password = body["password"].s();
+        std::string username, password;
+        if (!readText(body, "username", username) || !readText(body, "password", password))
+            return fail(400, "Username và password không được để trống");
 
         if (db.checkLogin(username, password)) {
             std::string token = generateToken();
@@ -121,9 +142,12 @@ int main() {
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
-        std::string groupName = body["groupName"].s();
+        std::string groupName;
+        if (!readText(body, "groupName", groupName))
+            return fail(400, "Tên group không được để trống");
 
         int newId = db.createGroup(groupName, username);
+        if (newId < 0) return fail(500, "Không tạo được group");
 
         crow::json::wvalue res;
         res["success"] = true;
@@ -160,7 +184,8 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/members").methods("GET"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
+        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         std::vector<std::string> members = db.getMembersByGroup(groupId);
         crow::json::wvalue res;
@@ -174,11 +199,14 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/members").methods("POST"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
+        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
-        std::string newMember = body["username"].s();
+        std::string newMember;
+        if (!readText(body, "username", newMember))
+            return fail(400, "Username không được để trống");
 
         bool ok = db.addMemberToGroup(groupId, newMember);
         crow::json::wvalue res;
@@ -192,24 +220,31 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/expenses").methods("POST"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
+        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
 
-        std::string desc   = body["description"].s();
-        double amount      = body["amount"].d();
-        std::string paidBy = body["paidBy"].s();
+        std::string desc, paidBy;
+        double amount;
+        if (!readText(body, "description", desc)) return fail(400, "Mô tả không được để trống");
+        if (!readText(body, "paidBy", paidBy))    return fail(400, "Thiếu người trả tiền");
+        if (!readAmount(body, amount))            return fail(400, "Số tiền không hợp lệ (phải lớn hơn 0)");
 
-        std::string category = "Khác";
-        if (body.has("category")) {
-            std::string c = body["category"].s();
-            if (!c.empty()) category = c;
-        }
+        std::string category;
+        if (!readText(body, "category", category)) category = "Khác";
+
+        if (!body.has("sharedBy") || body["sharedBy"].t() != crow::json::type::List
+            || body["sharedBy"].size() == 0)
+            return fail(400, "Phải chọn ít nhất một người chia tiền");
 
         std::vector<std::string> sharedBy;
-        for (auto& u : body["sharedBy"])
+        for (auto& u : body["sharedBy"]) {
+            if (u.t() != crow::json::type::String)
+                return fail(400, "Danh sách chia tiền không hợp lệ");
             sharedBy.push_back(u.s());
+        }
 
         // Chặn gán expense cho người không thuộc group
         if (!db.isMemberOfGroup(groupId, paidBy)) {
@@ -227,7 +262,8 @@ int main() {
             }
         }
 
-        db.createExpense(groupId, desc, amount, paidBy, sharedBy, category);
+        if (!db.createExpense(groupId, desc, amount, paidBy, sharedBy, category))
+            return fail(500, "Không lưu được khoản chi");
 
         crow::json::wvalue res;
         res["success"] = true;
@@ -238,7 +274,8 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/expenses").methods("GET"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
+        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto records = db.getExpenseHistory(groupId);
 
@@ -260,7 +297,8 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/debts").methods("GET"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
+        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         std::vector<std::tuple<std::string,std::string,double>> debts
             = db.getDebtsByGroup(groupId);
@@ -281,14 +319,18 @@ int main() {
     CROW_ROUTE(app, "/api/groups/<int>/payments").methods("POST"_method)
     ([&](const crow::request& req, int groupId) {
         std::string username = getUsername(req);
-        if (username.empty()) return crow::response(401, "Unauthorized"); if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
+        if (username.empty()) return crow::response(401, "Unauthorized");
+        if (!db.isMemberOfGroup(groupId, username)) return crow::response(403, "Forbidden");
 
         auto body = crow::json::load(req.body);
         if (!body) return crow::response(400, "Invalid JSON");
 
-        std::string paidBy = body["paidBy"].s();
-        std::string paidTo = body["paidTo"].s();
-        double amount      = body["amount"].d();
+        std::string paidBy, paidTo;
+        double amount;
+        if (!readText(body, "paidBy", paidBy) || !readText(body, "paidTo", paidTo))
+            return fail(400, "Thiếu người trả hoặc người nhận");
+        if (paidBy == paidTo)          return fail(400, "Người trả và người nhận phải khác nhau");
+        if (!readAmount(body, amount)) return fail(400, "Số tiền không hợp lệ (phải lớn hơn 0)");
 
         if (!db.isMemberOfGroup(groupId, paidBy)) {
             crow::json::wvalue res;
@@ -303,7 +345,8 @@ int main() {
             return crow::response(400, res);
         }
 
-        db.createPayment(groupId, paidBy, paidTo, amount);
+        if (!db.createPayment(groupId, paidBy, paidTo, amount))
+            return fail(500, "Không lưu được thanh toán");
 
         crow::json::wvalue res;
         res["success"] = true;
