@@ -30,7 +30,7 @@ Backend written in **C++** (Crow framework + SQLite), frontend in plain **HTML/C
 
 ### Build
 ```bash
-g++ -std=c++17 -Iinclude -g server.cpp user.cpp group.cpp Expense.cpp payment.cpp debt.cpp sqlite3.o -o server.exe -lws2_32 -lmswsock
+g++ -std=c++17 -Iinclude -g server.cpp user.cpp group.cpp Expense.cpp payment.cpp debt.cpp monocypher.c sqlite3.o -o server.exe -lws2_32 -lmswsock
 ```
 
 ### Run

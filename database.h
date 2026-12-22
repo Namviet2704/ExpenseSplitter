@@ -11,6 +11,7 @@
 #include "expense.h"
 #include "payment.h"
 #include "debt.h"
+#include "password.h"
 
 class DatabaseManager {
 private:
@@ -54,7 +55,7 @@ public:
             return false;
 
         std::string username = user->getUserName();
-        std::string password = user->getPassword();
+        std::string password = pw::hash(user->getPassword());
         sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, password.c_str(), -1, SQLITE_TRANSIENT);
 
@@ -237,7 +238,7 @@ public:
         bool success = false;
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             std::string storedPassword = (const char*)sqlite3_column_text(stmt, 0);
-            success = (storedPassword == password);
+            success = pw::verify(password, storedPassword);
         }
         sqlite3_finalize(stmt);
         return success;
