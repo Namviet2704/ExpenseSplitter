@@ -86,19 +86,19 @@ public:
 
     // ── SAVE GROUP ────────────────────────────────────────────────
     void saveGroup(Group* group) {
-        std::string sql = "INSERT OR IGNORE INTO groups (group_name) VALUES ('"
-            + group->getGroupName() + "');";
-        char* errMsg = nullptr;
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, &errMsg);
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, "INSERT INTO groups (group_name) VALUES (?);",
+                               -1, &stmt, nullptr) != SQLITE_OK)
+            return;
+        std::string groupName = group->getGroupName();
+        sqlite3_bind_text(stmt, 1, groupName.c_str(), -1, SQLITE_TRANSIENT);
+        bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+        sqlite3_finalize(stmt);
+        if (!ok) return;
 
         int groupId = (int)sqlite3_last_insert_rowid(db);
-
-        for (int i = 0; i < group->getMemberCount(); i++) {
-            sql = "INSERT OR IGNORE INTO group_members VALUES ("
-                + std::to_string(groupId) + ", '"
-                + group->getMembers()[i]->getUserName() + "');";
-            sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
-        }
+        for (int i = 0; i < group->getMemberCount(); i++)
+            insertMember(groupId, group->getMembers()[i]->getUserName());
     }
 
     // ── LOAD GROUPS ───────────────────────────────────────────────
@@ -183,55 +183,39 @@ public:
     }
 
     void saveExpense(Expense* e, int groupId) {
-        std::string sql = "INSERT INTO expenses (group_id, description, amount, paid_by) VALUES ("
-            + std::to_string(groupId) + ", '"
-            + e->getDescription() + "', "
-            + std::to_string(e->getAmount()) + ", '"
-            + e->getPaidBy()->getUserName() + "');";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
-
-        int expId = (int)sqlite3_last_insert_rowid(db);
-        for (int k = 0; k < e->getSharedByCount(); k++) {
-            sql = "INSERT OR IGNORE INTO expense_participants VALUES ("
-                + std::to_string(expId) + ", '"
-                + e->getSharedBy()[k]->getUserName() + "');";
-            sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
-        }
+        std::vector<std::string> sharedBy;
+        for (int k = 0; k < e->getSharedByCount(); k++)
+            sharedBy.push_back(e->getSharedBy()[k]->getUserName());
+        createExpense(groupId, e->getDescription(), e->getAmount(),
+                      e->getPaidBy()->getUserName(), sharedBy);
     }
 
     void savePayment(Payment* p, int groupId) {
-        std::string sql = "INSERT INTO payments (group_id, paid_by, paid_to, amount) VALUES ("
-            + std::to_string(groupId) + ", '"
-            + p->getPaidBy()->getUserName() + "', '"
-            + p->getPaidTo()->getUserName() + "', "
-            + std::to_string(p->getAmount()) + ");";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+        createPayment(groupId, p->getPaidBy()->getUserName(),
+                      p->getPaidTo()->getUserName(), p->getAmount());
     }
 
     void saveMembership(User* u, int groupId) {
-        std::string sql = "INSERT OR IGNORE INTO group_members VALUES ("
-            + std::to_string(groupId) + ", '"
-            + u->getUserName() + "');";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+        insertMember(groupId, u->getUserName());
     }
 
     // Vẫn giữ lại bản tra theo tên (dùng nội bộ, ví dụ createGroup) —
     // nhưng các route API giờ không dùng hàm này nữa để tránh lỗi encode
     // URL với tên có dấu/khoảng trắng.
     int getGroupId(const std::string& groupName, const std::string& username = "") {
+        const char* sql = username.empty()
+            ? "SELECT id FROM groups WHERE group_name=?;"
+            : "SELECT g.id FROM groups g "
+              "JOIN group_members gm ON g.id = gm.group_id "
+              "WHERE g.group_name=? AND gm.username=?;";
+
         sqlite3_stmt* stmt;
-        std::string sql;
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return -1;
+        sqlite3_bind_text(stmt, 1, groupName.c_str(), -1, SQLITE_TRANSIENT);
+        if (!username.empty())
+            sqlite3_bind_text(stmt, 2, username.c_str(), -1, SQLITE_TRANSIENT);
 
-        if (username.empty()) {
-            sql = "SELECT id FROM groups WHERE group_name='" + groupName + "';";
-        } else {
-            sql = R"(
-                SELECT g.id FROM groups g
-                JOIN group_members gm ON g.id = gm.group_id
-                WHERE g.group_name=')" + groupName + "' AND gm.username='" + username + "';";
-        }
-
-        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
         int id = -1;
         if (sqlite3_step(stmt) == SQLITE_ROW)
             id = sqlite3_column_int(stmt, 0);
@@ -259,37 +243,37 @@ public:
         return success;
     }
 
-    // Tạo group, trả về id vừa tạo (frontend dùng id này cho mọi thao tác
-    // tiếp theo, không dùng tên group nữa)
+    // Tạo group, trả về id vừa tạo, hoặc -1 nếu lỗi
     int createGroup(const std::string& groupName, const std::string& username) {
-        std::string sql = "INSERT INTO groups (group_name) VALUES ('" + groupName + "');";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, "INSERT INTO groups (group_name) VALUES (?);",
+                               -1, &stmt, nullptr) != SQLITE_OK)
+            return -1;
+        sqlite3_bind_text(stmt, 1, groupName.c_str(), -1, SQLITE_TRANSIENT);
+        bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+        sqlite3_finalize(stmt);
+        if (!ok) return -1;
 
         int groupId = (int)sqlite3_last_insert_rowid(db);
-
-        sql = "INSERT OR IGNORE INTO group_members VALUES ("
-            + std::to_string(groupId) + ", '" + username + "');";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
-
-        return groupId;
+        return insertMember(groupId, username) ? groupId : -1;
     }
 
     // Trả về danh sách (id, tên) group của user — id dùng để gọi các API
     // khác, tên chỉ để hiển thị
     std::vector<std::pair<int, std::string>> getGroupsByUser(const std::string& username) {
-        sqlite3_stmt* stmt;
-        std::string sql = R"(
-            SELECT g.id, g.group_name
-            FROM groups g
-            JOIN group_members gm ON g.id = gm.group_id
-            WHERE gm.username = ')" + username + "';";
-
-        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
-
         std::vector<std::pair<int, std::string>> groups;
+        sqlite3_stmt* stmt;
+        const char* sql =
+            "SELECT g.id, g.group_name FROM groups g "
+            "JOIN group_members gm ON g.id = gm.group_id "
+            "WHERE gm.username=?;";
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return groups;
+        sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
+
         while (sqlite3_step(stmt) == SQLITE_ROW)
             groups.push_back({sqlite3_column_int(stmt, 0),
-                             (char*)sqlite3_column_text(stmt, 1)});
+                             (const char*)sqlite3_column_text(stmt, 1)});
         sqlite3_finalize(stmt);
         return groups;
     }
@@ -312,9 +296,11 @@ public:
 
     bool isMemberOfGroup(int groupId, const std::string& username) {
         sqlite3_stmt* stmt;
-        std::string sql = "SELECT 1 FROM group_members WHERE group_id="
-            + std::to_string(groupId) + " AND username='" + username + "';";
-        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+        const char* sql = "SELECT 1 FROM group_members WHERE group_id=? AND username=?;";
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
+        sqlite3_bind_int(stmt, 1, groupId);
+        sqlite3_bind_text(stmt, 2, username.c_str(), -1, SQLITE_TRANSIENT);
         bool exists = (sqlite3_step(stmt) == SQLITE_ROW);
         sqlite3_finalize(stmt);
         return exists;
@@ -322,52 +308,66 @@ public:
 
     bool addMemberToGroup(int groupId, const std::string& username) {
         sqlite3_stmt* stmt;
-        std::string sql = "SELECT id FROM users WHERE username='" + username + "';";
-        sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr);
+        if (sqlite3_prepare_v2(db, "SELECT id FROM users WHERE username=?;",
+                               -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
+        sqlite3_bind_text(stmt, 1, username.c_str(), -1, SQLITE_TRANSIENT);
         bool userExists = (sqlite3_step(stmt) == SQLITE_ROW);
         sqlite3_finalize(stmt);
         if (!userExists) return false;
 
-        sql = "INSERT OR IGNORE INTO group_members VALUES ("
-            + std::to_string(groupId) + ", '" + username + "');";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
-        return true;
+        return insertMember(groupId, username);
     }
 
-    // Tạo expense — nhận groupId trực tiếp, có thêm category (mặc định "Khác")
-    void createExpense(int groupId, const std::string& desc,
+    // Tạo expense — nhận groupId trực tiếp, có thêm category (mặc định "Khác").
+    // Trả về false nếu không lưu được.
+    bool createExpense(int groupId, const std::string& desc,
                     double amount, const std::string& paidBy,
                     const std::vector<std::string>& sharedBy,
                     const std::string& category = "Khác") {
         std::string safeCategory = category.empty() ? "Khác" : category;
 
-        std::string sql = "INSERT INTO expenses (group_id, description, amount, paid_by, category) VALUES ("
-            + std::to_string(groupId) + ", '"
-            + desc + "', "
-            + std::to_string(amount) + ", '"
-            + paidBy + "', '"
-            + safeCategory + "');";
-        sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+        sqlite3_stmt* stmt;
+        const char* sql = "INSERT INTO expenses (group_id, description, amount, paid_by, category) "
+                          "VALUES (?,?,?,?,?);";
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
+        sqlite3_bind_int(stmt, 1, groupId);
+        sqlite3_bind_text(stmt, 2, desc.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_double(stmt, 3, amount);
+        sqlite3_bind_text(stmt, 4, paidBy.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 5, safeCategory.c_str(), -1, SQLITE_TRANSIENT);
+        bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+        sqlite3_finalize(stmt);
+        if (!ok) return false;
 
         int expId = (int)sqlite3_last_insert_rowid(db);
         for (auto& u : sharedBy) {
-            sql = "INSERT OR IGNORE INTO expense_participants VALUES ("
-                + std::to_string(expId) + ", '" + u + "');";
-            sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr);
+            if (sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO expense_participants VALUES (?,?);",
+                                   -1, &stmt, nullptr) != SQLITE_OK)
+                return false;
+            sqlite3_bind_int(stmt, 1, expId);
+            sqlite3_bind_text(stmt, 2, u.c_str(), -1, SQLITE_TRANSIENT);
+            ok = (sqlite3_step(stmt) == SQLITE_DONE) && ok;
+            sqlite3_finalize(stmt);
         }
+        return ok;
     }
 
-    void createPayment(int groupId, const std::string& paidBy,
+    // Trả về false nếu không lưu được
+    bool createPayment(int groupId, const std::string& paidBy,
                     const std::string& paidTo, double amount) {
         const char* sql = "INSERT INTO payments (group_id, paid_by, paid_to, amount) VALUES (?,?,?,?);";
         sqlite3_stmt* stmt;
-        sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+        if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
         sqlite3_bind_int(stmt, 1, groupId);
-        sqlite3_bind_text(stmt, 2, paidBy.c_str(), -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 3, paidTo.c_str(), -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 2, paidBy.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(stmt, 3, paidTo.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_double(stmt, 4, amount);
-        sqlite3_step(stmt);
+        bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
         sqlite3_finalize(stmt);
+        return ok;
     }
 
     // Tính và lấy debts của group
@@ -476,6 +476,19 @@ public:
 
 
 private:
+    // Thêm một user vào group (bỏ qua nếu đã là thành viên)
+    bool insertMember(int groupId, const std::string& username) {
+        sqlite3_stmt* stmt;
+        if (sqlite3_prepare_v2(db, "INSERT OR IGNORE INTO group_members VALUES (?,?);",
+                               -1, &stmt, nullptr) != SQLITE_OK)
+            return false;
+        sqlite3_bind_int(stmt, 1, groupId);
+        sqlite3_bind_text(stmt, 2, username.c_str(), -1, SQLITE_TRANSIENT);
+        bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+        sqlite3_finalize(stmt);
+        return ok;
+    }
+
     bool columnExists(const std::string& table, const std::string& column) {
         sqlite3_stmt* stmt;
         std::string sql = "PRAGMA table_info(" + table + ");";
