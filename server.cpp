@@ -4,27 +4,28 @@
 #include "crow_all.h"
 #include "database.h"
 #include <map>
-#include <ctime>
+#include <iomanip>
+#include <mutex>
+#include <random>
+#include <sstream>
 
-// Lưu token → username (trong RAM, đủ dùng cho project này)
 std::map<std::string, std::string> sessions;
+std::mutex sessionsMutex;
 
-// Tạo token ngẫu nhiên
 std::string generateToken() {
-    std::string chars = "abcdefghijklmnopqrstuvwxyz0123456789";
-    std::string token = "";
-    srand(time(nullptr));
-    for (int i = 0; i < 32; i++)
-        token += chars[rand() % chars.size()];
-    return token;
+    std::random_device rd;
+    std::ostringstream out;
+    out << std::hex << std::setfill('0');
+    for (int i = 0; i < 8; i++)
+        out << std::setw(8) << rd();
+    return out.str();
 }
 
-// Hàm lấy username từ token
 std::string getUsername(const crow::request& req) {
-    auto token = req.get_header_value("Authorization");
-    if (sessions.count(token))
-        return sessions[token];
-    return ""; // token không hợp lệ
+    std::string token = req.get_header_value("Authorization");
+    std::lock_guard<std::mutex> lock(sessionsMutex);
+    auto it = sessions.find(token);
+    return it == sessions.end() ? "" : it->second;
 }
 
 int main() {
@@ -87,7 +88,10 @@ int main() {
 
         if (db.checkLogin(username, password)) {
             std::string token = generateToken();
-            sessions[token] = username;
+            {
+                std::lock_guard<std::mutex> lock(sessionsMutex);
+                sessions[token] = username;
+            }
 
             crow::json::wvalue res;
             res["success"] = true;

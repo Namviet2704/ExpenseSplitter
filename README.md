@@ -63,7 +63,6 @@ ExpenseSplitter/
 
 - [ ] Hash passwords (currently stored in plaintext — fine for a learning project, not for production)
 - [ ] Session token expiry (tokens currently live indefinitely in memory)
-- [ ] Thread-safe session store for concurrent requests
 
 ## License
 
